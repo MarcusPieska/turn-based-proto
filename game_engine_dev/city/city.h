@@ -34,7 +34,8 @@ typedef struct MiscCityData {
     u64 m_unit_is_being_extended : 1; // True if the unit is being extended
     u64 m_new_muster_flood : 1; // 1 = seat muster flood since last reach verify
     u64 m_in_muster_reach : 1; // 1 = city walks to seat muster city on shared board
-    u64 m_unused : 16;
+    u64 m_barraged : 1; // 1 = barraged this turn; restore_defense skips once then clears
+    u64 m_unused : 15;
 } MiscCityData;
 
 class alignas(8) City {
@@ -109,6 +110,7 @@ public:
     u16 get_free_naval_unit_support () const;
     u16 get_defense_deduction () const;
     void set_defense_deduction (u16 v);
+    void set_barraged (u8 v);
     void restore_defense ();
 
     bool finish_if_ready (u16 city_idx);

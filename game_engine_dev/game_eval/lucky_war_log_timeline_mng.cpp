@@ -234,7 +234,7 @@ bool LuckyWarLogTimelineMng::fill (const EvalLog& log) {
             note_turn(&m_max_turn, turn);
             continue;
         }
-        if (LOG_WAR_SIEGE_FAIL_BUILDUP::PARSE(s, &a0, &a1, &a2, &a3, &a4)) {
+        if (LOG_WAR_SIEGE_FAIL_BUILDUP::PARSE(s, &a0, &a1, &a2, &a3, &a4, &a5, &a6)) {
             u16 idx = 0;
             if (!ensure(static_cast<u16>(a0), &idx)) {
                 continue;

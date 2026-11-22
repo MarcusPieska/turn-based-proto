@@ -67,23 +67,29 @@ static bool wr_curve (cstr path, u16 seat, const LuckyArmyFieldSaveTimelineMng& 
     }
     u32 max_tot = 0u;
     u32 max_field = 0u;
+    u32 max_cap = 0u;
     for (u16 si = 0; si < mng.save_n(); ++si) {
         const u32 t = mng.tot_n(li, si);
         const u32 f = mng.field_n(li, si);
+        const u32 c = mng.cap_n(li, si);
         if (t > max_tot) {
             max_tot = t;
         }
         if (f > max_field) {
             max_field = f;
         }
+        if (c > max_cap) {
+            max_cap = c;
+        }
     }
-    std::fprintf(fp, "# seat=%u max_tot=%u max_field=%u\n",
-        static_cast<u32>(seat), max_tot, max_field);
-    std::fprintf(fp, "turn total tot_arty field field_arty\n");
+    std::fprintf(fp, "# seat=%u max_tot=%u max_field=%u max_cap=%u\n",
+        static_cast<u32>(seat), max_tot, max_field, max_cap);
+    std::fprintf(fp, "turn total tot_arty field field_arty cap cap_arty\n");
     for (u16 si = 0; si < mng.save_n(); ++si) {
-        std::fprintf(fp, "%u %u %u %u %u\n",
+        std::fprintf(fp, "%u %u %u %u %u %u %u\n",
             mng.turn_at(si), mng.tot_n(li, si), mng.tot_arty_n(li, si),
-            mng.field_n(li, si), mng.field_arty_n(li, si));
+            mng.field_n(li, si), mng.field_arty_n(li, si),
+            mng.cap_n(li, si), mng.cap_arty_n(li, si));
     }
     std::fclose(fp);
     return true;

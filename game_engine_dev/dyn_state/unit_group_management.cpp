@@ -99,6 +99,53 @@ static bool ug_is_arty (const GameState& s, u16 typ_idx) {
     return s.m_statics->unit_type_action_map().unit_type_can_do(ut, static_cast<u16>(UnitAction::canBarrage));
 }
 
+static i8 ug_front_role (const GameState& s, u16 typ_idx) {
+    const u16 ut = ug_utype(s, typ_idx);
+    if (ut == U16_KEY_NULL) {
+        return -1;
+    }
+    if (ut == s.m_land_defense_type_idx) {
+        return 0;
+    }
+    if (ut == s.m_land_attack_type_idx) {
+        return 1;
+    }
+    if (ut == s.m_land_artillery_type_idx) {
+        return 2;
+    }
+    return -1;
+}
+
+static void ug_cnt_front (GameState& s, u16 player_idx, u16 cx, u16 cy, u16* od, u16* oa, u16* ob) {
+    if (od == nullptr || oa == nullptr || ob == nullptr) {
+        return;
+    }
+    *od = 0u;
+    *oa = 0u;
+    *ob = 0u;
+    const u16 head = s.m_units.get_head_unit_add_idx();
+    for (u16 k = 0; k < head; ++k) {
+        const UnitAddStruct* u = ug_get(s, UnitAddKey::from_raw(k));
+        if (u == nullptr || u->m_health == 0u || u->m_player_idx != player_idx) {
+            continue;
+        }
+        if (u->m_in_army == 0u && u->m_in_campaign == 0u) {
+            continue;
+        }
+        if (u->m_x == cx && u->m_y == cy) {
+            continue;
+        }
+        const i8 r = ug_front_role(s, u->m_unit_typ_idx);
+        if (r == 0) {
+            *od = static_cast<u16>(*od + 1u);
+        } else if (r == 1) {
+            *oa = static_cast<u16>(*oa + 1u);
+        } else if (r == 2) {
+            *ob = static_cast<u16>(*ob + 1u);
+        }
+    }
+}
+
 static void ug_tile_unlink (GameState& s, UnitAddKey key) {
     UnitAddStruct* u = ug_get(s, key);
     if (u == nullptr || ug_is_tail(*u)) {
@@ -350,6 +397,190 @@ bool UnitGroupManagement::muster_leave_one_defense (
         return false;
     }
     *out_head = head;
+    return true;
+}
+
+bool UnitGroupManagement::muster_peel_to_front (
+    GameState& s,
+    u16 x,
+    u16 y,
+    u16 player_idx,
+    UnitAddKey* out_head) {
+    if (out_head == nullptr || !ug_in_bounds(s, x, y) || player_idx >= s.m_player_n || s.m_statics == nullptr) {
+        return false;
+    }
+    static const u16 k_cap = 2048u;
+    static const u16 k_extra = 100u;
+    static const u16 k_go = static_cast<u16>(k_cap + k_extra + k_extra);
+    UnitAddKey heads[k_cap];
+    u16 hn = 0u;
+    u16 cur = s.m_map.get_unit_hd(x, y);
+    while (cur != U16_KEY_NULL && hn < k_cap) {
+        const UnitAddKey k = UnitAddKey::from_raw(cur);
+        const UnitAddStruct* u = ug_get(s, k);
+        if (u == nullptr) {
+            break;
+        }
+        if (u->m_player_idx == player_idx && !ug_is_tail(*u)) {
+            heads[hn++] = k;
+        }
+        cur = u->m_next_unit_on_tile;
+    }
+    if (hn == 0u) {
+        return false;
+    }
+    if (!ug_flat_tile_grps(s, heads, hn, x, y)) {
+        return false;
+    }
+    struct Cand {
+        UnitAddKey k;
+        u8 lv;
+    };
+    Cand pool[3][k_cap];
+    u16 pn[3] = {0u, 0u, 0u};
+    cur = s.m_map.get_unit_hd(x, y);
+    while (cur != U16_KEY_NULL) {
+        const UnitAddKey k = UnitAddKey::from_raw(cur);
+        UnitAddStruct* u = ug_get(s, k);
+        if (u == nullptr) {
+            break;
+        }
+        const u16 nxt = static_cast<u16>(u->m_next_unit_on_tile);
+        if (u->m_player_idx == player_idx && u->m_health > 0u && u->m_is_city_defense == 0u
+            && u->m_in_army == 0u && u->m_next_unit_in_group == U16_KEY_NULL) {
+            const i8 r = ug_front_role(s, u->m_unit_typ_idx);
+            if (r >= 0 && pn[r] < k_cap) {
+                pool[r][pn[r]].k = k;
+                pool[r][pn[r]].lv = static_cast<u8>(u->m_level);
+                pn[r] = static_cast<u16>(pn[r] + 1u);
+            }
+        }
+        cur = nxt;
+    }
+    if (pn[0] + pn[1] + pn[2] == 0u) {
+        return false;
+    }
+    for (u16 r = 0u; r < 3u; ++r) {
+        for (u16 a = 0u; a < pn[r]; ++a) {
+            u16 best = a;
+            for (u16 b = static_cast<u16>(a + 1u); b < pn[r]; ++b) {
+                if (pool[r][b].lv > pool[r][best].lv) {
+                    best = b;
+                }
+            }
+            if (best != a) {
+                const Cand t = pool[r][a];
+                pool[r][a] = pool[r][best];
+                pool[r][best] = t;
+            }
+        }
+    }
+    u16 front[3] = {0u, 0u, 0u};
+    ug_cnt_front(s, player_idx, x, y, &front[0], &front[1], &front[2]);
+    u16 taken[3] = {0u, 0u, 0u};
+    u16 ix[3] = {0u, 0u, 0u};
+    UnitAddKey go[k_go];
+    u16 gn = 0u;
+    while (gn < k_cap) {
+        u32 mx = 0u;
+        for (u16 r = 0u; r < 3u; ++r) {
+            const u32 have = static_cast<u32>(front[r]) + static_cast<u32>(taken[r]);
+            if (have > mx) {
+                mx = have;
+            }
+        }
+        i8 pick = -1;
+        u32 best = mx;
+        for (u16 r = 0u; r < 3u; ++r) {
+            if (ix[r] >= pn[r]) {
+                continue;
+            }
+            const u32 have = static_cast<u32>(front[r]) + static_cast<u32>(taken[r]);
+            if (have < mx && (pick < 0 || have < best)) {
+                best = have;
+                pick = static_cast<i8>(r);
+            }
+        }
+        if (pick < 0) {
+            break;
+        }
+        go[gn++] = pool[pick][ix[pick]].k;
+        ix[pick] = static_cast<u16>(ix[pick] + 1u);
+        taken[pick] = static_cast<u16>(taken[pick] + 1u);
+    }
+    static const u16 k_boost_role[2] = {1u, 0u};
+    for (u16 bi = 0u; bi < 2u; ++bi) {
+        const u16 r = k_boost_role[bi];
+        u16 n = 0u;
+        while (n < k_extra && ix[r] < pn[r] && gn < k_go) {
+            go[gn++] = pool[r][ix[r]].k;
+            ix[r] = static_cast<u16>(ix[r] + 1u);
+            n = static_cast<u16>(n + 1u);
+        }
+    }
+    if (gn == 0u) {
+        return false;
+    }
+    return UnitMovementMng::form_group_chain(s, go, gn, out_head);
+}
+
+bool UnitGroupManagement::form_one_tile_army (
+    GameState& s,
+    u16 x,
+    u16 y,
+    u16 player_idx,
+    UnitAddKey* out_head) {
+    if (out_head == nullptr || !ug_in_bounds(s, x, y) || player_idx >= s.m_player_n) {
+        return false;
+    }
+    *out_head = UnitAddKey::None();
+    static const u16 k_cap = 2048u;
+    UnitAddKey heads[k_cap];
+    u16 hn = 0u;
+    u16 cur = s.m_map.get_unit_hd(x, y);
+    while (cur != U16_KEY_NULL && hn < k_cap) {
+        const UnitAddKey k = UnitAddKey::from_raw(cur);
+        const UnitAddStruct* u = ug_get(s, k);
+        if (u == nullptr) {
+            break;
+        }
+        if (u->m_player_idx == player_idx && !ug_is_tail(*u)
+            && (u->m_in_campaign != 0u || u->m_in_army != 0u)) {
+            heads[hn++] = k;
+        }
+        cur = u->m_next_unit_on_tile;
+    }
+    if (hn == 0u) {
+        return false;
+    }
+    if (!ug_flat_tile_grps(s, heads, hn, x, y)) {
+        return false;
+    }
+    UnitAddKey keys[k_cap];
+    u16 kn = 0u;
+    cur = s.m_map.get_unit_hd(x, y);
+    while (cur != U16_KEY_NULL && kn < k_cap) {
+        const UnitAddKey k = UnitAddKey::from_raw(cur);
+        UnitAddStruct* u = ug_get(s, k);
+        if (u == nullptr) {
+            break;
+        }
+        const u16 nxt = static_cast<u16>(u->m_next_unit_on_tile);
+        if (u->m_player_idx == player_idx && !ug_is_tail(*u) && u->m_health > 0u
+            && u->m_is_city_defense == 0u && u->m_next_unit_in_group == U16_KEY_NULL
+            && (u->m_in_campaign != 0u || u->m_in_army != 0u)) {
+            keys[kn++] = k;
+        }
+        cur = nxt;
+    }
+    if (kn == 0u) {
+        return false;
+    }
+    if (!UnitMovementMng::form_group_chain(s, keys, kn, out_head) || !out_head->is_valid()) {
+        return false;
+    }
+    UnitMovementMng::set_grp_army(s, *out_head, 1u);
+    UnitMovementMng::set_grp_campaign(s, *out_head, 1u);
     return true;
 }
 

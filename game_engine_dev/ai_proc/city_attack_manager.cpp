@@ -470,18 +470,19 @@ CityAttackResult CityAttackManager::assault (
     }
     out.m_br_tot = br.m_tot;
     out.m_br_last = br.m_last;
-    refill_mp(s, *army_hd);
-    if (!barrage(s, *army_hd, city_x, city_y, &br)) {
-        unsigned atk_seat = 65535u;
+    {
         const UnitAddStruct* hu = s.m_units.get_unit_add(*army_hd);
-        if (hu != nullptr) {
-            atk_seat = SC_U32(hu->m_player_idx);
+        if (hu == nullptr || hu->m_x == U16_KEY_NULL) {
+            LOG_WAR_CAM_ASSAULT_FAIL::LOG(65535u, SC_U32(city_x), SC_U32(city_y), SC_U32(s.m_current_turn), 1u);
+            return out;
         }
-        LOG_WAR_CAM_ASSAULT_FAIL::LOG(atk_seat, SC_U32(city_x), SC_U32(city_y), SC_U32(s.m_current_turn), 1u);
-        return out;
+        UnitAddKey foe = UnitAddKey::None();
+        if (br.m_tot > 0u && pick_defender(s, city_x, city_y, hu->m_player_idx, &foe)) {
+            out.m_stay = *army_hd;
+            out.m_r = CityAssault::Stall;
+            return out;
+        }
     }
-    out.m_br_tot += br.m_tot;
-    out.m_br_last = br.m_last;
     out.m_r = melee(s, army_hd, city_x, city_y, &out.m_stay, &out.m_occupy);
     return out;
 }

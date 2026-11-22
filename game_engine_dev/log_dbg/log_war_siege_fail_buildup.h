@@ -24,23 +24,9 @@
 class LOG_WAR_SIEGE_FAIL_BUILDUP {
 public:
 #if defined(LOG_DBG_SO_BUILD) || defined(LOG_DBG_FORCE_ALL) || (defined(LOG_DBG_ENABLE) && defined(ENABLED_LOG_WAR_SIEGE_FAIL_BUILDUP))
-    static void LOG (
-        unsigned seat,
-        unsigned enemy,
-        unsigned tx,
-        unsigned ty,
-        unsigned turn,
-        unsigned army_n,
-        unsigned barrage_n);
+    static void LOG (unsigned seat, unsigned enemy, unsigned tx, unsigned ty, unsigned turn, unsigned army_n, unsigned barrage_n);
 #else
-    static void LOG (
-        unsigned seat,
-        unsigned enemy,
-        unsigned tx,
-        unsigned ty,
-        unsigned turn,
-        unsigned army_n,
-        unsigned barrage_n) {
+    static void LOG (unsigned seat, unsigned enemy, unsigned tx, unsigned ty, unsigned turn, unsigned army_n, unsigned barrage_n) {
         (void)seat;
         (void)enemy;
         (void)tx;
@@ -50,7 +36,7 @@ public:
         (void)barrage_n;
     }
 #endif
-    static bool PARSE (const char* line, unsigned* seat, unsigned* enemy, unsigned* tx, unsigned* ty, unsigned* turn);
+    static bool PARSE (const char* line, unsigned* seat, unsigned* enemy, unsigned* tx, unsigned* ty, unsigned* turn, unsigned* army_n, unsigned* barrage_n);
 
 private:
     LOG_WAR_SIEGE_FAIL_BUILDUP () = delete;

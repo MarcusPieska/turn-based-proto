@@ -6,6 +6,8 @@
 
 #include <cstdio>
 
+#include "city.h"
+#include "city_array.h"
 #include "eval_paths.h"
 #include "game_io.h"
 #include "game_state.h"
@@ -63,6 +65,52 @@ static u16 lucky_i (const u16* lucky, u16 lucky_n, u16 seat) {
     return U16_KEY_NULL;
 }
 
+static bool seat_cap_xy (const CityArray& cities, u16 seat, u16* ox, u16* oy) {
+    if (ox == nullptr || oy == nullptr) {
+        return false;
+    }
+    const u16 cn = cities.get_city_count();
+    for (u16 i = 0; i < cn; ++i) {
+        const City* c = cities.get_city(i);
+        if (c == nullptr || c->get_owner() != seat) {
+            continue;
+        }
+        *ox = c->get_x();
+        *oy = c->get_y();
+        return true;
+    }
+    return false;
+}
+
+static void add_cap_grp (
+    const UnitAddVector& units,
+    const RuntimeStatics& st,
+    u16 typ_n,
+    const UnitAddStruct* head,
+    u32* cap,
+    u32* cap_arty) {
+    if (head == nullptr || cap == nullptr || cap_arty == nullptr) {
+        return;
+    }
+    u16 cur = static_cast<u16>(head->m_next_unit_in_group);
+    while (cur != U16_KEY_NULL) {
+        const UnitAddStruct* u = units.get_unit_add(UnitAddKey::from_raw(cur));
+        if (u == nullptr || u->m_health == 0u) {
+            break;
+        }
+        if (u->m_unit_typ_idx < typ_n) {
+            const u16 ut = st.unit().get_item(UnitStaticDataKey::from_raw(u->m_unit_typ_idx)).type;
+            if (UnitUtilityHelper::is_type_for_land_army(ut)) {
+                *cap = *cap + 1u;
+                if (can_br(st, u->m_unit_typ_idx)) {
+                    *cap_arty = *cap_arty + 1u;
+                }
+            }
+        }
+        cur = static_cast<u16>(u->m_next_unit_in_group);
+    }
+}
+
 //================================================================================================================================
 //=> - LuckyArmyFieldSaveTimelineMng -
 //================================================================================================================================
@@ -74,6 +122,8 @@ LuckyArmyFieldSaveTimelineMng::LuckyArmyFieldSaveTimelineMng ()
       m_tot_arty(nullptr),
       m_field(nullptr),
       m_field_arty(nullptr),
+      m_cap(nullptr),
+      m_cap_arty(nullptr),
       m_lucky_n(0),
       m_player_n(0),
       m_save_n(0) {
@@ -96,6 +146,10 @@ void LuckyArmyFieldSaveTimelineMng::clr () {
     m_field = nullptr;
     delete[] m_field_arty;
     m_field_arty = nullptr;
+    delete[] m_cap;
+    m_cap = nullptr;
+    delete[] m_cap_arty;
+    m_cap_arty = nullptr;
     m_lucky_n = 0;
     m_player_n = 0;
     m_save_n = 0;
@@ -156,6 +210,8 @@ bool LuckyArmyFieldSaveTimelineMng::fill (const EvalPaths& paths, const RuntimeS
     m_tot_arty = new u32[cells];
     m_field = new u32[cells];
     m_field_arty = new u32[cells];
+    m_cap = new u32[cells];
+    m_cap_arty = new u32[cells];
     for (u16 si = 0; si < m_save_n; ++si) {
         m_turn[si] = 0u;
         for (u16 li = 0; li < m_lucky_n; ++li) {
@@ -164,22 +220,43 @@ bool LuckyArmyFieldSaveTimelineMng::fill (const EvalPaths& paths, const RuntimeS
             m_tot_arty[ix] = 0u;
             m_field[ix] = 0u;
             m_field_arty[ix] = 0u;
+            m_cap[ix] = 0u;
+            m_cap_arty[ix] = 0u;
         }
     }
     const u16 typ_n = st.unit().get_item_count();
     if (typ_n == 0u) {
         return false;
     }
+    u16* cap_x = new u16[m_lucky_n];
+    u16* cap_y = new u16[m_lucky_n];
     for (u16 si = 0; si < m_save_n; ++si) {
         const u32 turn = paths.save_turn_at(si);
         m_turn[si] = turn;
         char units_p[512];
-        if (!paths.units_path(turn, units_p, sizeof(units_p))) {
+        char cities_p[512];
+        if (!paths.units_path(turn, units_p, sizeof(units_p))
+            || !paths.cities_path(turn, cities_p, sizeof(cities_p))) {
+            delete[] cap_x;
+            delete[] cap_y;
             return false;
         }
+        CityArray cities;
         UnitAddVector units;
-        if (!GameIo::load_units(units_p, units)) {
+        if (!GameIo::load_cities(cities_p, cities) || !GameIo::load_units(units_p, units)) {
+            delete[] cap_x;
+            delete[] cap_y;
             return false;
+        }
+        for (u16 li = 0; li < m_lucky_n; ++li) {
+            cap_x[li] = U16_KEY_NULL;
+            cap_y[li] = U16_KEY_NULL;
+            u16 cx = U16_KEY_NULL;
+            u16 cy = U16_KEY_NULL;
+            if (seat_cap_xy(cities, m_lucky[li], &cx, &cy)) {
+                cap_x[li] = cx;
+                cap_y[li] = cy;
+            }
         }
         const u16 head = units.get_head_unit_add_idx();
         for (u16 k = 0; k < head; ++k) {
@@ -204,15 +281,23 @@ bool LuckyArmyFieldSaveTimelineMng::fill (const EvalPaths& paths, const RuntimeS
             if (br) {
                 m_tot_arty[ix] = m_tot_arty[ix] + 1u;
             }
-            if (u->m_in_army == 0u && u->m_in_campaign == 0u) {
-                continue;
+            if (u->m_in_army != 0u || u->m_in_campaign != 0u) {
+                m_field[ix] = m_field[ix] + 1u;
+                if (br) {
+                    m_field_arty[ix] = m_field_arty[ix] + 1u;
+                }
             }
-            m_field[ix] = m_field[ix] + 1u;
-            if (br) {
-                m_field_arty[ix] = m_field_arty[ix] + 1u;
+            if (cap_x[li] != U16_KEY_NULL && u->m_x == cap_x[li] && u->m_y == cap_y[li]) {
+                m_cap[ix] = m_cap[ix] + 1u;
+                if (br) {
+                    m_cap_arty[ix] = m_cap_arty[ix] + 1u;
+                }
+                add_cap_grp(units, st, typ_n, u, &m_cap[ix], &m_cap_arty[ix]);
             }
         }
     }
+    delete[] cap_x;
+    delete[] cap_y;
     return true;
 }
 
@@ -267,7 +352,21 @@ u32 LuckyArmyFieldSaveTimelineMng::field_arty_n (u16 li, u16 si) const {
     if (m_field_arty == nullptr || li >= m_lucky_n || si >= m_save_n) {
         return 0u;
     }
-    return m_field_arty[static_cast<u32>(li) * static_cast<u32>(m_save_n) + si]; 
+    return m_field_arty[static_cast<u32>(li) * static_cast<u32>(m_save_n) + si];
+}
+
+u32 LuckyArmyFieldSaveTimelineMng::cap_n (u16 li, u16 si) const {
+    if (m_cap == nullptr || li >= m_lucky_n || si >= m_save_n) {
+        return 0u;
+    }
+    return m_cap[static_cast<u32>(li) * static_cast<u32>(m_save_n) + si];
+}
+
+u32 LuckyArmyFieldSaveTimelineMng::cap_arty_n (u16 li, u16 si) const {
+    if (m_cap_arty == nullptr || li >= m_lucky_n || si >= m_save_n) {
+        return 0u;
+    }
+    return m_cap_arty[static_cast<u32>(li) * static_cast<u32>(m_save_n) + si];
 }
 
 //================================================================================================================================

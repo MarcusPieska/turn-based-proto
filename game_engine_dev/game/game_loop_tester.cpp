@@ -13,6 +13,7 @@
 #include "game_loop_cache.h"
 #include "game_io.h"
 #include "game_map_defs.h"
+#include "game_primitives.h"
 #include "game_setup.h"
 #include "game_state.h"
 #include "build_adds_array.h"
@@ -116,9 +117,20 @@ static bool parse_u32 (cstr s, u32* out) {
     return true;
 }
 
+static cstr loop_mode_nm () {
+#if GAME_LOOP_USE_EVENT_SCHED
+    return "event_sched (cities + settler/worker events only)";
+#else
+    return "entity_loops";
+#endif
+}
+
 static void print_usage (cstr prog) {
     std::printf("usage: %s <seed> <players> <turns> <save_interval> [ppm_every]\n",
         prog != nullptr ? prog : "game_loop_tester");
+    std::printf(" compile-time GameLoop path: GAME_LOOP_USE_EVENT_SCHED=%d (%s)\n",
+        GAME_LOOP_USE_EVENT_SCHED, loop_mode_nm());
+    std::printf(" flip in game_primitives.h and rebuild game_loop_comp to switch\n");
 }
 
 static bool build_cache_paths () {
@@ -471,6 +483,11 @@ void test_game_loop_fast_path () {
     state.m_turn_limit = g_turn_limit;
     note_result(state.m_map.width() > 0, "map loaded");
     note_result(state.m_player_n == g_players, "players ready");
+#if GAME_LOOP_USE_EVENT_SCHED
+    note_result(true, "GameLoop path: event_sched (cities + settler/worker events only)");
+#else
+    note_result(true, "GameLoop path: entity_loops");
+#endif
     GameLoop loop;
     if (!loop.begin(&state, G_TRACE_PATH)) {
         note_result(false, "game loop begin");
@@ -578,6 +595,8 @@ int main (int argc, char* argv[]) {
     print_level = 1;
     std::printf("seed=%u players=%u turns=%u save_interval=%u ppm_every=%u\n",
         g_seed, g_players, g_turn_limit, g_save_every, g_ppm_every);
+    std::printf("GAME_LOOP_USE_EVENT_SCHED=%d (%s)\n",
+        GAME_LOOP_USE_EVENT_SCHED, loop_mode_nm());
     test_game_loop_fast_path();
     test_settler_count_in_unit_array();
     std::printf("=======================================================\n");

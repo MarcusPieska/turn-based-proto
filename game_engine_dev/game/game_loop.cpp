@@ -12,6 +12,13 @@
 #include "city_border.h"
 #include "city_muster_grad.h"
 #include "empire_muster.h"
+
+#if GAME_LOOP_USE_EVENT_SCHED
+    #include "event_scheduler.h"
+    #include "settler_events.h"
+    #include "worker_events.h"
+#endif
+
 #include "city_tracer.h"
 #include "city_turn_handler.h"
 #include "combat_mng.h"
@@ -155,6 +162,19 @@ static void after_city_turns (GameState& state) {
         ps.m_this_turn_settler_build_n = 0;
         ps.m_last_turn_settler_count = 0;
         ps.m_defensive_unit_count = 0;
+    }
+}
+
+static void run_research_pulse (GameState& state) {
+    GAME_EXPECT(state.m_player_states != nullptr, "GameLoop run_research_pulse null player states");
+    for (u16 p = 0; p < state.m_player_n; ++p) {
+        PlayerState& ps = state.m_player_states[p];
+        LOG_PLAYER_COMMERCE_RAW::LOG(p, ps.m_commerce_from_turn);
+        LedgerBalanceTurnHandler::handle(state, p);
+        LOG_PLAYER_RESEARCH_PERC::LOG(p, ps.m_research_spending_perc);
+        ResearchTurnHandler::handle(state, p);
+        LOG_PLAYER_COMMERCE::LOG(p, ps.m_commerce);
+        LOG_PLAYER_SCIENCE::LOG(p, ps.m_research);
     }
 }
 
@@ -495,6 +515,19 @@ bool GameLoop::begin (GameState* state, cstr trace_path) {
     arm_settling(*state);
     ResearchTurnHandler::begin(*state);
     claim_city_borders(*state);
+#if GAME_LOOP_USE_EVENT_SCHED
+    if (!EventScheduler::begin(state) || !SettlerEvents::reg() || !WorkerEvents::reg()) {
+        EventScheduler::end();
+        CityMusterGrad::clear();
+        WarTurnHandler::clear();
+        SettlerTurnHandler::clear();
+        UnitUtilityHelper::clear();
+        UnitRosterMng::clear();
+        CombatMng::clear();
+        WhiteboardMng::terminate();
+        return false;
+    }
+#endif
     {
         char der_path[512];
         der_path[0] = '.';
@@ -525,6 +558,9 @@ void GameLoop::end () {
     if (m_state == nullptr) {
         return;
     }
+#if GAME_LOOP_USE_EVENT_SCHED
+    EventScheduler::end();
+#endif
     CityMusterGrad::clear();
     WarTurnHandler::clear();
     SettlerTurnHandler::clear();
@@ -544,9 +580,15 @@ bool GameLoop::step () {
     GAME_EXPECT(m_state->m_current_turn < m_state->m_turn_limit, "GameLoop step turn limit");
     m_state->m_current_turn = m_state->m_current_turn + 1u;
     LOG_NEW_TURN::LOG(static_cast<u16>(m_state->m_current_turn));
-    
-    { PROF_GAME_LOOP_ENTER("check_start_wars"); check_start_wars(*m_state); }
     { PROF_GAME_LOOP_ENTER("run_city_turns"); run_city_turns(*m_state); }
+#if GAME_LOOP_USE_EVENT_SCHED
+    { PROF_GAME_LOOP_ENTER("run_research_pulse"); run_research_pulse(*m_state); }
+    MvtPtsBoostMng::refresh(*m_state);
+    { PROF_GAME_LOOP_ENTER("SettlerEvents::kick"); SettlerEvents::kick(*m_state); }
+    { PROF_GAME_LOOP_ENTER("WorkerEvents::kick"); WorkerEvents::kick(*m_state); }
+    { PROF_GAME_LOOP_ENTER("EventScheduler::tick"); EventScheduler::tick(); }
+#else
+    { PROF_GAME_LOOP_ENTER("check_start_wars"); check_start_wars(*m_state); }
     { PROF_GAME_LOOP_ENTER("ResourceTurnHandler"); ResourceTurnHandler::handle(*m_state); }
     { PROF_GAME_LOOP_ENTER("run_unit_turns"); run_unit_turns(*m_state); }
     { PROF_GAME_LOOP_ENTER("CityMusterGrad"); CityMusterGrad::handle(*m_state); }
@@ -575,6 +617,7 @@ bool GameLoop::step () {
         }
         EVAL_WB_CHECKOUT::EVAL(m_state->m_current_turn);
     }
+#endif
     return true;
 }
 

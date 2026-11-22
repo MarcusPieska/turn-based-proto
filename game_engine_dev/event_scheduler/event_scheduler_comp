@@ -1,0 +1,18 @@
+#!/bin/bash
+set -e
+cd "$(dirname "$0")"
+ROOT=".."
+INC="-I. -I$ROOT -I$ROOT/misc -I$ROOT/game"
+CXXFLAGS="-std=c++17 -Wall -Wextra"
+
+g++ $CXXFLAGS $INC -c "$ROOT/misc/assert_log.cpp" -o assert_log.o
+g++ $CXXFLAGS $INC -c event_scheduler.cpp -o event_scheduler.o
+g++ $CXXFLAGS $INC -c event_scheduler_tester.cpp -o event_scheduler_tester.o
+
+g++ $CXXFLAGS -o event_scheduler_tester \
+    assert_log.o event_scheduler.o event_scheduler_tester.o
+
+echo "--- running event_scheduler_tester ---"
+./event_scheduler_tester
+
+rm -f assert_log.o event_scheduler.o event_scheduler_tester.o

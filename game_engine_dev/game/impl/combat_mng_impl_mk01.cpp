@@ -386,6 +386,7 @@ u32 CombatMng::resolve_barrage (UnitAddStruct& atk, GameState& st, u16 x, u16 y)
         const u16 city_idx = st.m_map.get_add_idx(x, y);
         City* city = st.m_cities.get_city(city_idx);
         if (city != nullptr) {
+            city->set_barraged(1u);
             EffectCtx ctx = {};
             ctx.m_owner = static_cast<u16>(st.m_map.get_civ_owner(x, y));
             ctx.m_city_idx = city_idx;
@@ -450,8 +451,11 @@ u32 CombatMng::resolve_barrage (UnitAddStruct& atk, GameState& st, u16 x, u16 y)
                 if (dmg > gu->m_health) {
                     dmg = gu->m_health;
                 }
-                gu->m_health = static_cast<u8>(static_cast<u32>(gu->m_health) - dmg);
-                tot += dmg;
+                if (dmg > 0u) {
+                    gu->m_health = static_cast<u8>(static_cast<u32>(gu->m_health) - dmg);
+                    gu->m_barraged = 1u;
+                    tot += dmg;
+                }
             }
             if (next_g == U16_KEY_NULL) {
                 break;

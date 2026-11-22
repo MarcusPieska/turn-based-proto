@@ -15,7 +15,7 @@ class GameState;
 //================================================================================================================================
 //
 //  Ok: garrison cleared and occupy half moved onto the city.
-//  Stall: canAttack units remain but spent this assault's MP with foes still on the tile.
+//  Stall: foes remain after a damaging barrage, or melee MP spent with canAttack left.
 //  Fail: hard stop (no fight left, destroy/split/occupy error).
 //
 //================================================================================================================================
@@ -43,7 +43,8 @@ struct CityBarrage {
 //=> - CityAttackManager -
 //================================================================================================================================
 //
-//  Army vs city fight: refill_mp, barrage, melee, and assault (two barrage passes then melee).
+//  Army vs city fight: one MP refill, one barrage pass, then melee if that pass did no damage.
+//  A damaging barrage with foes left returns Stall so the next turn can barrage again.
 //
 //================================================================================================================================
 

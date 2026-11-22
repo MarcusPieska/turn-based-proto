@@ -377,6 +377,7 @@ void City::init (u16 owner, u16 x, u16 y) {
     m_misc.m_unit_is_being_extended = 0;
     m_misc.m_new_muster_flood = 0;
     m_misc.m_in_muster_reach = 0;
+    m_misc.m_barraged = 0;
 }
 
 void City::bind_statics (const RuntimeStatics& st) {
@@ -1062,7 +1063,15 @@ void City::set_defense_deduction (u16 v) {
     m_misc.m_city_defense_deduction = v;
 }
 
+void City::set_barraged (u8 v) {
+    m_misc.m_barraged = (v != 0u) ? 1u : 0u;
+}
+
 void City::restore_defense () {
+    if (m_misc.m_barraged != 0u) {
+        m_misc.m_barraged = 0u;
+        return;
+    }
     u16 d = static_cast<u16>(m_misc.m_city_defense_deduction);
     if (d == 0u) {
         return;

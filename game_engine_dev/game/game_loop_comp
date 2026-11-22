@@ -37,6 +37,7 @@ INC="-I.. \
      -I../gen_bit_banks \
      -I../adv_map_gen \
      -I../game \
+     -I../event_scheduler \
      -I../ai_pathing/walk_general \
      -I../ai_pathing/walk_cities \
      -I../ai_pathing/walk_target \
@@ -113,6 +114,10 @@ g++ $CXXFLAGS $INC -c simple_dyn_state_io.cpp -o simple_dyn_state_io.o
 g++ $CXXFLAGS $INC -c derived_statics_io.cpp -o derived_statics_io.o
 g++ $CXXFLAGS $INC -c mvt_pts_boost_mng.cpp -o mvt_pts_boost_mng.o
 g++ $CXXFLAGS $INC -c lucky_seat_turn.cpp -o lucky_seat_turn.o
+g++ $CXXFLAGS $INC -c ../event_scheduler/event_scheduler.cpp -o event_scheduler.o
+g++ $CXXFLAGS $INC -c ../event_scheduler/event_scheduler_world.cpp -o event_scheduler_world.o
+g++ $CXXFLAGS $INC -c ../event_scheduler/settler_events.cpp -o settler_events.o
+g++ $CXXFLAGS $INC -c ../event_scheduler/worker_events.cpp -o worker_events.o
 g++ $CXXFLAGS $INC -c game_loop.cpp -o game_loop.o
 g++ $CXXFLAGS $INC -c unit_turn_handler.cpp -o unit_turn_handler.o
 g++ $CXXFLAGS $INC -c game_setup.cpp -o game_setup.o
@@ -219,9 +224,11 @@ g++ $CXXFLAGS $INC -c ../ai_proc/city_attack_manager.cpp -o city_attack_manager.
 g++ $CXXFLAGS $INC -c combat_mng.cpp -o combat_mng.o
 g++ $CXXFLAGS $INC -c ../city/effector/city_defense_booster_register.cpp -o city_defense_booster_register.o
 g++ $CXXFLAGS $INC -c ../ai_proc/army_turn_handler.cpp -o army_turn_handler.o
+g++ $CXXFLAGS $INC -c ../ai_proc/army_group_manager.cpp -o army_group_manager.o
 g++ $CXXFLAGS $INC -c ../ai_proc/army_reassembler.cpp -o army_reassembler.o
 g++ $CXXFLAGS $INC -DBORDER_TURN_HANDLER_IMPL='"impl/border_turn_handler_impl_mk06.cpp"' \
     -c ../ai_proc/border_turn_handler.cpp -o border_turn_handler.o
+g++ $CXXFLAGS $INC -c ../ai_proc/war_turn_handler_helper.cpp -o war_turn_handler_helper.o
 g++ $CXXFLAGS $INC -c ../ai_proc/war_turn_handler.cpp -o war_turn_handler.o
 g++ $CXXFLAGS $INC -c ../ai_proc/city_muster_grad.cpp -o city_muster_grad.o
 g++ $CXXFLAGS $INC -c ../ai_proc/muster_dispatch.cpp -o muster_dispatch.o
@@ -303,6 +310,10 @@ g++ $CXXFLAGS -o game_loop_tester \
     derived_statics_io.o \
     mvt_pts_boost_mng.o \
     lucky_seat_turn.o \
+    event_scheduler.o \
+    event_scheduler_world.o \
+    settler_events.o \
+    worker_events.o \
     game_loop.o \
     unit_turn_handler.o \
     game_setup.o building_trait_attribution.o civ_trait_affinity.o building_trait_orderings.o city_job_trait_attribution.o city_job_trait_orderings.o tech_trait_attribution.o tech_trait_orderings.o civic_trait_attribution.o civic_trait_orderings.o civic_adopt_helper.o tech_age_mng.o \
@@ -388,8 +399,10 @@ g++ $CXXFLAGS -o game_loop_tester \
     combat_mng.o \
     city_defense_booster_register.o \
     army_turn_handler.o \
+    army_group_manager.o \
     army_reassembler.o \
     border_turn_handler.o \
+    war_turn_handler_helper.o \
     war_turn_handler.o \
     city_muster_grad.o \
     muster_dispatch.o \
@@ -426,7 +439,7 @@ rm -f runtime_static_loader.o map_terrain_validate.o map_terrain_data.o map_load
     local_commerce_booster_register.o city_pop_growth_booster_register.o civ_pop_growth_booster_register.o \
     city_culture_booster_register.o local_culture_booster_register.o \
     local_sanitation_booster_register.o city_sanitation_booster_register.o civ_sanitation_booster_register.o \
-    city_array.o civ_spawner.o game_loop_cache.o game_io.o simple_dyn_state_io.o derived_statics_io.o mvt_pts_boost_mng.o game_loop.o unit_turn_handler.o \
+    city_array.o civ_spawner.o game_loop_cache.o game_io.o simple_dyn_state_io.o derived_statics_io.o mvt_pts_boost_mng.o event_scheduler.o event_scheduler_world.o settler_events.o worker_events.o game_loop.o unit_turn_handler.o \
     game_setup.o building_trait_attribution.o civ_trait_affinity.o building_trait_orderings.o city_job_trait_attribution.o city_job_trait_orderings.o tech_trait_attribution.o tech_trait_orderings.o civic_trait_attribution.o civic_trait_orderings.o civic_adopt_helper.o tech_age_mng.o city_tile_manager.o circular_tile_areas.o city_blocking_mask.o city_border.o \
     perlin_noise.o generator_constants.o whiteboard_mng.o profile_time_opt.o \
     settle_rules.o settler_mission_manager.o gen_settlement_order.o gen_settlement_targets.o \
@@ -443,6 +456,6 @@ rm -f runtime_static_loader.o map_terrain_validate.o map_terrain_data.o map_load
     tile_transfer.o target_ordering_manhattan.o target_ordering_flood.o \
     gen_land_sectors.o land_sector_network.o gen_land_sector_network.o land_sector_adj.o sector_support.o sect_select_defensible.o sect_select_walk.o sect_select.o expansion_state.o city_select_greedy.o war_target_policy.o war_target_policy_sector_flood.o war_target_secure_capital.o mock_muster_siege.o \
     wb_que_xy.o generate_access_mask.o generate_distance_p2p.o walk_p2p.o path_gradients.o sector_path_gradients.o \
-    generate_exposure.o generate_staging_landmass.o war_staging_selector.o army_general.o army_general_turn_handler.o general_move_boost.o city_attack_manager.o combat_mng.o city_defense_booster_register.o army_turn_handler.o army_reassembler.o border_turn_handler.o war_turn_handler.o city_muster_grad.o muster_dispatch.o empire_muster.o \
+    generate_exposure.o generate_staging_landmass.o war_staging_selector.o army_general.o army_general_turn_handler.o general_move_boost.o city_attack_manager.o combat_mng.o city_defense_booster_register.o army_turn_handler.o army_group_manager.o army_reassembler.o border_turn_handler.o war_turn_handler_helper.o war_turn_handler.o city_muster_grad.o muster_dispatch.o empire_muster.o \
     tile_entry_resolver.o game_loop_tester.o
 

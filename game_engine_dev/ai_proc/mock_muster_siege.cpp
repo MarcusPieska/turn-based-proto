@@ -167,19 +167,31 @@ bool MockMusterSiege::collect_grps (GameState& s, u16 seat, const UnitAddKey* he
     }
     for (u16 i = 0; i < hn; ++i) {
         UnitAddKey cur = heads[i];
+        u16 gx = U16_KEY_NULL;
+        u16 gy = U16_KEY_NULL;
         while (cur.is_valid()) {
             const UnitAddStruct* u = s.m_units.get_unit_add(cur);
             if (u == nullptr) {
                 break;
             }
-            if (u->m_player_idx == seat && u->m_health > 0u && u->m_x != U16_KEY_NULL) {
+            if (gx == U16_KEY_NULL && u->m_x != U16_KEY_NULL) {
+                gx = u->m_x;
+                gy = u->m_y;
+            }
+            if (u->m_player_idx == seat && u->m_health > 0u) {
                 if (m_army_n >= k_cap) {
                     return false;
                 }
                 m_army[m_army_n] = *u;
                 m_army[m_army_n].m_next_unit_on_tile = U16_KEY_NULL;
                 m_army[m_army_n].m_next_unit_in_group = U16_KEY_NULL;
-                ++m_army_n;
+                if (m_army[m_army_n].m_x == U16_KEY_NULL && gx != U16_KEY_NULL) {
+                    m_army[m_army_n].m_x = gx;
+                    m_army[m_army_n].m_y = gy;
+                }
+                if (m_army[m_army_n].m_x != U16_KEY_NULL) {
+                    ++m_army_n;
+                }
             }
             if (u->m_next_unit_in_group == U16_KEY_NULL) {
                 break;

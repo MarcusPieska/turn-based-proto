@@ -1,0 +1,37 @@
+This file is not to be edited as it represents how we intend things to work.
+
+
+The primary goal for the AI war handling procs is to snowball select lucky seats as fast as possible to provide late game challanges. The challange is to resolve paths over a 2D map for armies, so that these can attack an capture cities. The steps below outline how we support pathing armies in an efficient way to capture cities:
+
+1. There are land sectors. These are small, and derived such that we know every walkable tile in the sector can be reached from every other walkable tile. There might still, at run-time, be blockers in the form of tiles owned by other seats. A seat cannot enter tiles owned by other seats that are not either enemies, or allies. 
+
+2. A network graph is derived for these sectors, so we know which sectors may be directly reached from every sector. 
+
+3. There is a system for selecting sectors. This system selects sectors based on the sector the given army is currently in. This selection is greedy, so that pathing from the previous sector to the new sector should be quick. The selector may have to look for target sectors that are adjacent to some owned sector other than the sector the army is currently in; this is acceptable and required, but adjacent targer sectors should always take precedence. However, we must never look beyond sectors that are adjacent to sectors we own; we do not want to create exclaves. This system includes functions that determine if a sector is fully conquered. For now, lucky seats will not attack other lucky seats. 
+
+4. There is also a system for pathing within a given sector. This should enable an army to capture all cities within any given cities.
+
+
+
+The steps above should solve the pathing, and when followed derive an ordering of city targers. This also implies when we a seat needs to declare a war; namely when the next target is owned by a seat with which one is at peace. This ordering should never be violated. We should, e.g., never peace out a seat we cannot defeat and path to the other end of the empire to attack a weaker opponent. As the maps are large, the turns wasted pathing back and forth over the seats empire would be to high a cost. Instead, a stalled army should wait for reinforcement. The steps below describe how a lucky seat handles reinforcements. 
+
+1. There is a system for maintaining a pathing gradient that allows lucky seats to drain all produced units to some muster point. This is currently the capital, but could be any city. We will implement city management strategies that allow lucky seats to build the best muster points, with the best possible support for unit training and unit upgrades. The empire-to-capital muster system includes support for not fully draining cities that are pulled. It is known, and accepted, that the muster gradient will not reach some of the most distantly owned cities.
+
+2. The forward position of any army group is a location that the muster point will push reinforcements to. There is a system for handling the pathing to the front. This system will likely have to be extended to allow follow-up pathing in cases where the front army has moved from the pathing end-point. Front armies should never wait for reinforcements if the army is still capable of taking the next targer.  
+
+3. The reinforcement should be continuous and preemptive, and never wait for the front army to stall. A simple strategy is used to try to keep the front army at some unit strength. We might in the future have the reinforcement over-shoot our target army size, so that the army can return its weakest units to the capital for training and upgrades.
+
+4. To speed up expansion, we will eventually have to support multiple front armies, in different sectors. The muster point solution will then have to balance the needs of these multiple fronts. Large seats will build thousands of units, and it is judged that armies of hundreds with a good amount of artillery will be able to take any city.   
+
+
+
+The steps below outline how lucky seat expansion should be driven:
+
+1. At the start of a game, a sector should be selected; likely just the sector of the capital. We might need a mechanism for storing lucky seat sector claims as a way of keeping other lucky seats from settling such sectors.
+
+2. On the selected sector we apply the solution for ordering intra-sector targets. There is a siege simulator tool that allows the AI to determine if its current army can take the next city target. This tool might be skipped if the army is larger than some threshold, or has a number of artillery units above some threshold. A lucky seat front army may stall, and should in that case just wait for the next batch of reinforcements. We will also be looking for other mechanisms that the AI procs can use to strengthen the front army locally; such as training, upgrades, and unit size increases. 
+
+3. When no city targets are found in the given sector, we apply the sector selection mechanism to find the next sector. It is possible that no adjacent sector is found, for at least these two reasons: 1) we are in the early game, and AI seats are still distant from each other; 2) we are in the late game and the given lucky seat has only other lucky seat neighbours. We might need a mechanism that, for each lucky seat, tracks the number of adjacent sectors that are empty, with the expectation that these may not be in the future.   
+
+
+

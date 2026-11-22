@@ -15,11 +15,9 @@ class GameState;
 //=> - MusterDispatch -
 //================================================================================================================================
 //
-//  Capital-to-front (or muster-point-to-front) dispatch: packs a path tape, accepts a unit-group
-//  head from EmpireMuster, and walks it to the front dest. Owned by value under EmpireMuster (no
-//  owning pointers). Near-term: one dispatch per empire muster. Planned: several per muster point
-//  (e.g. E/W/N/S fronts) selected by m_front. EmpireMuster may later own several muster points,
-//  each with one or more MusterDispatch instances.
+//  Capital-to-front dispatch: packs a path tape, accepts a peel head, walks to dest. On arrival,
+//  merges into m_army if co-located, else repaths to the army's current tile. Owned by value under
+//  EmpireMuster. Near-term: one dispatch per empire muster. Planned: several per muster point.
 //
 //================================================================================================================================
 
@@ -32,6 +30,8 @@ public:
 
     void clr ();
     bool set_dest (GameState& st, u16 seat, u16 dx, u16 dy);
+    void set_army (u16 hd);
+    u16 army () const;
     void drop ();
     bool busy () const;
     bool ok () const;
@@ -50,11 +50,15 @@ private:
     MusterDispatch (const MusterDispatch& o) = delete;
     MusterDispatch& operator= (const MusterDispatch& o) = delete;
 
+    bool pack_path (GameState& st, u16 seat, u16 sx, u16 sy, u16 dx, u16 dy);
+    bool on_arr (GameState& st, u16 seat);
+
     SectorPathGradients* m_feed; // Non-owning SPG bank; tape released in drop()
     u16 m_feed_i; // Slot in m_feed; U16_KEY_NULL if none
-    u16 m_hd; // Accepted group head; U16_KEY_NULL if none
-    u16 m_dx; // Front dest x
-    u16 m_dy; // Front dest y
+    u16 m_hd; // Accepted peel head; U16_KEY_NULL if none
+    u16 m_army; // Front army head to join; U16_KEY_NULL if none
+    u16 m_dx; // Current path dest x
+    u16 m_dy; // Current path dest y
     u16 m_front; // Front index; 0 now, up to k_front_cap later
     bool m_ok; // True while a path tape is leased
 };

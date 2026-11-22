@@ -34,7 +34,14 @@ bool UnitTurnHandler::tile_is_city (const GameState& state, u16 x, u16 y) {
 
 void UnitTurnHandler::heal_one (GameState& state, u16 unit_idx, u16 tile_x, u16 tile_y) {
     UnitAddStruct* u = state.m_units.get_unit_add(UnitAddKey::from_raw(unit_idx));
-    if (u == nullptr || u->m_health == 0u || u->m_health >= UNIT_HEALTH) {
+    if (u == nullptr || u->m_health == 0u) {
+        return;
+    }
+    if (u->m_barraged != 0u) {
+        u->m_barraged = 0u;
+        return;
+    }
+    if (u->m_health >= UNIT_HEALTH) {
         return;
     }
     if (!has_full_mp(state, *u)) {

@@ -5,9 +5,11 @@
 #ifndef WAR_TURN_HANDLER_H
 #define WAR_TURN_HANDLER_H
 
+#include "army_group_manager.h"
 #include "army_turn_handler.h"
 #include "game_primitives.h"
 #include "sector_path_gradients.h"
+#include "war_turn_handler_helper.h"
 
 class ExpansionState;
 class GameState;
@@ -49,12 +51,12 @@ struct MusterCity {
 class WarTurnHandler {
 public:
     static const u16 k_grp_cap = 1000u;
-    static const u16 k_atk_cap = 20u;
-    static const u16 k_grp_use = 20u; // Active partitioned groups; raise toward k_atk_cap when ready
+    static const u16 k_atk_cap = ArmyGroupManager::k_atk_cap;
+    static const u16 k_grp_use = ArmyGroupManager::k_grp_use;
     static const u16 k_front_use = 1u; // Defunct multi-front cap; single sticky front only
     static const u8 k_exp_lim = 10u;
     static const u16 k_tgt_cap = 256u;
-    static const u16 k_seat_cap = 256u;
+    static const u16 k_seat_cap = ArmyGroupManager::k_seat_cap;
 
     WarTurnHandler (GameState& s, u16 seat);
     ~WarTurnHandler ();
@@ -98,6 +100,8 @@ public:
     u16 muster_n () const;
     void muster_units (u32* unit_n, u32* size_sum) const;
     bool is_exposed (u16 i) const;
+    ArmyGroupManager& armies ();
+    const ArmyGroupManager& armies () const;
     WarArmy* army (u16 i);
     const WarArmy* army (u16 i) const;
     u16 atk_hd (u16 i) const;
@@ -133,12 +137,8 @@ private:
     bool park_army (u16 army_i);
     bool rejoin_flag (u16 army_i);
     bool merge_into_flag (u16 army_i);
-    bool flag_xy (u16* ox, u16* oy) const;
-    bool army_in_own_city (u16 army_i) const;
     void muster_pull_city_armies ();
-    bool city_in_use (u16 x, u16 y, u16 skip_army) const;
     bool queue_pending () const;
-    bool find_enemy_seed (u16 enemy, u16* ox, u16* oy) const;
     u16 grp_use_n () const;
     u32 army_size (u16 army_i) const;
     u16 weakest_army () const;
@@ -147,7 +147,6 @@ private:
     void path_drop (u16 army_i);
     void feed_drop ();
     bool feed_busy () const;
-    bool cap_xy (u16* ox, u16* oy) const;
 
     GameState& m_st;
     u16 m_seat;
@@ -155,9 +154,7 @@ private:
     u16 m_feed_i; // Slot in m_feed; U16_KEY_NULL if none
     MusterCity m_grp[k_grp_cap];
     u16 m_grp_n;
-    WarArmy m_atk[k_atk_cap]; // Partitioned groups; active count limited by k_grp_use
-    u16 m_atk_n;
-    u16 m_flag_i; // Main army index; sets muster on capture
+    ArmyGroupManager m_armies; // Sole owner of ArmyGroupState slots + dep/stand track
     u16 m_tgts[k_tgt_cap]; // Sector-selector city indices
     u16 m_tgt_n; // Valid entries in m_tgts
     u16 m_tgt_i; // Next index to try

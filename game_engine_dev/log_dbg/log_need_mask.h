@@ -24,7 +24,7 @@
 //
 //================================================================================================================================
 
-static const u16 LOG_NEED_N = 79u;
+static const u16 LOG_NEED_N = 83u;
 
 struct LogNeedMask {
     u8 m_new_turn;
@@ -61,6 +61,7 @@ struct LogNeedMask {
     u8 m_war_muster_peek_fail;
     u8 m_war_tile_entry_resolve;
     u8 m_war_form_army_fail;
+    u8 m_war_form_army_fail_tile;
     u8 m_war_army_upgrade;
     u8 m_war_set_target_fail;
     u8 m_war_refill_targets_fail;
@@ -88,6 +89,9 @@ struct LogNeedMask {
     u8 m_war_sect_fallback;
     u8 m_war_sect_done;
     u8 m_war_siege_fail_buildup;
+    u8 m_war_mock_prep;
+    u8 m_war_mock_prep_rslt;
+    u8 m_war_army_walk_stall;
     u8 m_city_job_food;
     u8 m_city_job_production;
     u8 m_city_job_commerce;
@@ -151,6 +155,7 @@ inline LogNeedMask::LogNeedMask ()
       m_war_muster_peek_fail(0),
       m_war_tile_entry_resolve(0),
       m_war_form_army_fail(0),
+      m_war_form_army_fail_tile(0),
       m_war_army_upgrade(0),
       m_war_set_target_fail(0),
       m_war_refill_targets_fail(0),
@@ -178,6 +183,9 @@ inline LogNeedMask::LogNeedMask ()
       m_war_sect_fallback(0),
       m_war_sect_done(0),
       m_war_siege_fail_buildup(0),
+      m_war_mock_prep(0),
+      m_war_mock_prep_rslt(0),
+      m_war_army_walk_stall(0),
       m_city_job_food(0),
       m_city_job_production(0),
       m_city_job_commerce(0),
@@ -256,6 +264,7 @@ inline cstr LogNeedMask::nm (u16 i) {
         "WarMusterPeekFail",
         "WarTileEntryResolve",
         "WarFormArmyFail",
+        "WarFormArmyFailTile",
         "WarArmyUpgrade",
         "WarSetTargetFail",
         "WarRefillTargetsFail",
@@ -283,6 +292,9 @@ inline cstr LogNeedMask::nm (u16 i) {
         "WarSectFallback",
         "WarSectDone",
         "WarSiegeFailBuildup",
+        "WarMockPrep",
+        "WarMockPrepRslt",
+        "WarArmyWalkStall",
         "CityJobFood",
         "CityJobProduction",
         "CityJobCommerce",
@@ -480,6 +492,11 @@ inline bool LogNeedMask::on (u16 i) {
 #else
         0u,
 #endif
+#if defined(LOG_DBG_SO_BUILD) || defined(LOG_DBG_FORCE_ALL) || (defined(LOG_DBG_ENABLE) && defined(ENABLED_LOG_WAR_FORM_ARMY_FAIL_TILE))
+        1u,
+#else
+        0u,
+#endif
 #if defined(LOG_DBG_SO_BUILD) || defined(LOG_DBG_FORCE_ALL) || (defined(LOG_DBG_ENABLE) && defined(ENABLED_LOG_WAR_ARMY_UPGRADE))
         1u,
 #else
@@ -611,6 +628,21 @@ inline bool LogNeedMask::on (u16 i) {
         0u,
 #endif
 #if defined(LOG_DBG_SO_BUILD) || defined(LOG_DBG_FORCE_ALL) || (defined(LOG_DBG_ENABLE) && defined(ENABLED_LOG_WAR_SIEGE_FAIL_BUILDUP))
+        1u,
+#else
+        0u,
+#endif
+#if defined(LOG_DBG_SO_BUILD) || defined(LOG_DBG_FORCE_ALL) || (defined(LOG_DBG_ENABLE) && defined(ENABLED_LOG_WAR_MOCK_PREP))
+        1u,
+#else
+        0u,
+#endif
+#if defined(LOG_DBG_SO_BUILD) || defined(LOG_DBG_FORCE_ALL) || (defined(LOG_DBG_ENABLE) && defined(ENABLED_LOG_WAR_MOCK_PREP_RSLT))
+        1u,
+#else
+        0u,
+#endif
+#if defined(LOG_DBG_SO_BUILD) || defined(LOG_DBG_FORCE_ALL) || (defined(LOG_DBG_ENABLE) && defined(ENABLED_LOG_WAR_ARMY_WALK_STALL))
         1u,
 #else
         0u,

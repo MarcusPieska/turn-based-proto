@@ -125,10 +125,12 @@ g++ $CXXFLAGS $INC -c $ROOT/game/unit_roster_mng.cpp -o unit_roster_mng.o
 g++ $CXXFLAGS $INC -c $ROOT/game/unit_upgrades.cpp -o unit_upgrades.o
 g++ $CXXFLAGS $INC -c $AP/army_upgrade_mng.cpp -o army_upgrade_mng.o
 g++ $CXXFLAGS $INC -c $AP/general_move_boost.cpp -o general_move_boost.o
+g++ $CXXFLAGS $INC -c $AP/army_group_manager.cpp -o army_group_manager.o
 g++ $CXXFLAGS $INC -c $AP/army_turn_handler.cpp -o army_turn_handler.o
 g++ $CXXFLAGS $INC -c $AP/army_reassembler.cpp -o army_reassembler.o
 g++ $CXXFLAGS $INC -DBORDER_TURN_HANDLER_IMPL='"impl/border_turn_handler_impl_mk06.cpp"' \
     -c $AP/border_turn_handler.cpp -o border_turn_handler.o
+g++ $CXXFLAGS $INC -c $AP/war_turn_handler_helper.cpp -o war_turn_handler_helper.o
 g++ $CXXFLAGS $INC -c $AP/war_turn_handler.cpp -o war_turn_handler.o
 g++ $CXXFLAGS $INC -c $AP/city_attack_manager.cpp -o city_attack_manager.o
 g++ $CXXFLAGS $INC -c $ROOT/game/combat_mng.cpp -o combat_mng.o
@@ -160,9 +162,9 @@ g++ $CXXFLAGS $INC -c $AP/gen_road_network.cpp -o gen_road_network.o
 g++ $CXXFLAGS $INC -c $AP/linear_bld.cpp -o linear_bld.o
 g++ $CXXFLAGS $INC -c $ROOT/city/effector/dyn_booster_register.cpp -o dyn_booster_register.o
 g++ $CXXFLAGS $INC -c $ROOT/city/effector/dyn_job_slot_register.cpp -o dyn_job_slot_register.o
-g++ $CXXFLAGS $INC -c war_harness_save_tester.cpp -o war_harness_save_tester.o
+g++ $CXXFLAGS $INC -c war_harness_save_mk2_tester.cpp -o war_harness_save_mk2_tester.o
 
-g++ $CXXFLAGS -o war_harness_save_tester -Wl,--no-as-needed \
+g++ $CXXFLAGS -o war_harness_save_mk2_tester -Wl,--no-as-needed \
     runtime_static_loader.o \
     map_terrain_validate.o \
     map_terrain_data.o \
@@ -267,9 +269,11 @@ g++ $CXXFLAGS -o war_harness_save_tester -Wl,--no-as-needed \
     unit_upgrades.o \
     army_upgrade_mng.o \
     general_move_boost.o \
+    army_group_manager.o \
     army_turn_handler.o \
     army_reassembler.o \
     border_turn_handler.o \
+    war_turn_handler_helper.o \
     war_turn_handler.o \
     city_attack_manager.o \
     combat_mng.o \
@@ -301,7 +305,7 @@ g++ $CXXFLAGS -o war_harness_save_tester -Wl,--no-as-needed \
     linear_bld.o \
     dyn_booster_register.o \
     dyn_job_slot_register.o \
-    war_harness_save_tester.o \
+    war_harness_save_mk2_tester.o \
     -ldl \
     $LIB_SO \
     $LOG_SO \
@@ -310,10 +314,10 @@ g++ $CXXFLAGS -o war_harness_save_tester -Wl,--no-as-needed \
     -Wl,--allow-shlib-undefined \
     -lm
 
-echo "--- running war_harness_save_tester ---"
-./war_harness_save_tester "$@"
+echo "--- running war_harness_save_mk2_tester ---"
+./war_harness_save_mk2_tester "$@"
 RC=$?
 if [ -z "${KEEP_OBJS:-}" ]; then
-  rm -f war_harness_save_tester *.o
+  rm -f war_harness_save_mk2_tester *.o
 fi
 exit $RC

@@ -21,21 +21,12 @@
 //=> - LOG_WAR_SIEGE_FAIL_BUILDUP -
 //================================================================================================================================
 
-void LOG_WAR_SIEGE_FAIL_BUILDUP::LOG (
-    unsigned seat,
-    unsigned enemy,
-    unsigned tx,
-    unsigned ty,
-    unsigned turn,
-    unsigned army_n,
-    unsigned barrage_n) {
-    TraceSink::printf(
-        "war siege fail buildup seat=%u enemy=%u city=(%u,%u) turn=%u army=%u barrage=%u\n",
-        seat, enemy, tx, ty, turn, army_n, barrage_n);
+void LOG_WAR_SIEGE_FAIL_BUILDUP::LOG (unsigned seat, unsigned enemy, unsigned tx, unsigned ty, unsigned turn, unsigned army_n, unsigned barrage_n) {
+    TraceSink::printf("war siege fail buildup seat=%u enemy=%u city=(%u,%u) turn=%u army=%u barrage=%u\n", seat, enemy, tx, ty, turn, army_n, barrage_n);
 }
 
-bool LOG_WAR_SIEGE_FAIL_BUILDUP::PARSE (const char* line, unsigned* seat, unsigned* enemy, unsigned* tx, unsigned* ty, unsigned* turn) {
-    if (line == nullptr || seat == nullptr || enemy == nullptr || tx == nullptr || ty == nullptr || turn == nullptr) {
+bool LOG_WAR_SIEGE_FAIL_BUILDUP::PARSE (const char* line, unsigned* seat, unsigned* enemy, unsigned* tx, unsigned* ty, unsigned* turn, unsigned* army_n, unsigned* barrage_n) {
+    if (line == nullptr || seat == nullptr || enemy == nullptr || tx == nullptr || ty == nullptr || turn == nullptr || army_n == nullptr || barrage_n == nullptr) {
         return false;
     }
     unsigned t0 = 0;
@@ -43,7 +34,9 @@ bool LOG_WAR_SIEGE_FAIL_BUILDUP::PARSE (const char* line, unsigned* seat, unsign
     unsigned t2 = 0;
     unsigned t3 = 0;
     unsigned t4 = 0;
-    if (std::sscanf(line, "war siege fail buildup seat=%u enemy=%u city=(%u,%u) turn=%u", &t0, &t1, &t2, &t3, &t4) != 5) {
+    unsigned t5 = 0;
+    unsigned t6 = 0;
+    if (std::sscanf(line, "war siege fail buildup seat=%u enemy=%u city=(%u,%u) turn=%u army=%u barrage=%u", &t0, &t1, &t2, &t3, &t4, &t5, &t6) != 7) {
         return false;
     }
     *seat = t0;
@@ -51,6 +44,8 @@ bool LOG_WAR_SIEGE_FAIL_BUILDUP::PARSE (const char* line, unsigned* seat, unsign
     *tx = t2;
     *ty = t3;
     *turn = t4;
+    *army_n = t5;
+    *barrage_n = t6;
     return true;
 }
 

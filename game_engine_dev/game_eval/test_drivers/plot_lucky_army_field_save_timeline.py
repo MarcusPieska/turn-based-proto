@@ -14,6 +14,8 @@ def load_curve(path: Path):
     tot_arty = []
     field = []
     field_arty = []
+    cap = []
+    cap_arty = []
     seat = None
     with path.open() as f:
         for line in f:
@@ -27,13 +29,19 @@ def load_curve(path: Path):
                 continue
             if line.startswith("turn"):
                 continue
-            a, b, c, d, e = line.split()
+            cols = line.split()
+            if len(cols) < 7:
+                print(f"bad curve row in {path}: {line}")
+                continue
+            a, b, c, d, e, f, g = cols[:7]
             turns.append(int(a))
             total.append(int(b))
             tot_arty.append(int(c))
             field.append(int(d))
             field_arty.append(int(e))
-    return seat, turns, total, tot_arty, field, field_arty
+            cap.append(int(f))
+            cap_arty.append(int(g))
+    return seat, turns, total, tot_arty, field, field_arty, cap, cap_arty
 
 def plot_stack(series, main_key, arty_key, y_max, title, out_path):
     n = len(series)
@@ -81,15 +89,20 @@ def main():
     loaded = [load_curve(p) for p in paths]
     empire = []
     camp = []
+    capital = []
     y_empire = 1
     y_camp = 1
-    for seat, turns, total, tot_arty, field, field_arty in loaded:
+    y_cap = 1
+    for seat, turns, total, tot_arty, field, field_arty, cap, cap_arty in loaded:
         empire.append((seat, turns, total, tot_arty))
         camp.append((seat, turns, field, field_arty))
+        capital.append((seat, turns, cap, cap_arty))
         if total:
             y_empire = max(y_empire, max(total))
         if field:
             y_camp = max(y_camp, max(field))
+        if cap:
+            y_cap = max(y_cap, max(cap))
     plot_stack(
         empire,
         "land army",
@@ -105,6 +118,14 @@ def main():
         y_camp,
         "Lucky seat army/campaign size vs artillery",
         eval_dir / "lucky_army_field_save_timeline_2_camp.png",
+    )
+    plot_stack(
+        capital,
+        "at capital",
+        "artillery",
+        y_cap,
+        "Lucky seat capital land-army size vs artillery",
+        eval_dir / "lucky_army_field_save_timeline_3_capital.png",
     )
     return 0
 

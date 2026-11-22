@@ -6,15 +6,12 @@
 
 #include "army_general.h"
 #include "army_upgrade_mng.h"
-#include "booster_apply.h"
 #include "army_reassembler.h"
 #include "border_turn_handler.h"
 #include "city_attack_manager.h"
 #include "city.h"
 #include "city_array.h"
 #include "civ_relations.h"
-#include "dyn_booster_register.h"
-#include "effect_ctx.h"
 #include "civ_static_key.h"
 #include "game_array_simple.h"
 #include "generate_distance_p2p.h"
@@ -45,13 +42,15 @@
 #include "unit_add_vector_key.h"
 #include "unit_group_management.h"
 #include "unit_movement_mng.h"
-#include "war_staging_selector.h"
 #include "war_target_policy.h"
 #include "unit_static_key.h"
 #include "unit_turn_handler.h"
 #include "unit_type_action_map.h"
+#include "unit_type_static_key.h"
 #include "unit_utility_helper.h"
 #include "whiteboard_mng.h"
+
+#include <cstring>
 
 //================================================================================================================================
 //=> - Muster pull kinds (LOG_WAR_MUSTER_PULL) -
@@ -63,97 +62,6 @@ static const unsigned k_mpull_arr_front = 4u;
 static const unsigned k_mpull_busy = 5u;
 
 //================================================================================================================================
-//=> - Helpers -
-//================================================================================================================================
-
-static bool filt_land_army_grp (GameState& s, UnitAddKey* head_io) {
-    if (head_io == nullptr || !head_io->is_valid() || s.m_statics == nullptr) {
-        return false;
-    }
-    static const u16 k_cap = 2048u;
-    UnitAddKey keys[k_cap];
-    u16 n = 0u;
-    u16 x = U16_KEY_NULL;
-    u16 y = U16_KEY_NULL;
-    UnitAddKey cur = *head_io;
-    while (cur.is_valid() && n < k_cap) {
-        UnitAddStruct* u = s.m_units.get_unit_add(cur);
-        if (u == nullptr) {
-            break;
-        }
-        if (n == 0u) {
-            x = u->m_x;
-            y = u->m_y;
-        }
-        keys[n++] = cur;
-        if (u->m_next_unit_in_group == U16_KEY_NULL) {
-            break;
-        }
-        cur = UnitAddKey::from_raw(u->m_next_unit_in_group);
-    }
-    if (n == 0u || x == U16_KEY_NULL) {
-        return false;
-    }
-    UnitAddStruct* hu = s.m_units.get_unit_add(*head_io);
-    if (hu == nullptr) {
-        return false;
-    }
-    UnitAddKey nxt = UnitAddKey::from_raw(hu->m_next_unit_in_group);
-    hu->m_next_unit_in_group = U16_KEY_NULL;
-    while (nxt.is_valid()) {
-        UnitAddStruct* tu = s.m_units.get_unit_add(nxt);
-        if (tu == nullptr) {
-            return false;
-        }
-        const UnitAddKey fol = UnitAddKey::from_raw(tu->m_next_unit_in_group);
-        tu->m_next_unit_in_group = U16_KEY_NULL;
-        if (!UnitMovementMng::stack_append(s, nxt, x, y)) {
-            return false;
-        }
-        nxt = fol;
-    }
-    const u16 typ_n = s.m_statics->unit().get_item_count();
-    UnitAddKey keep[k_cap];
-    u16 kn = 0u;
-    for (u16 i = 0; i < n; ++i) {
-        const UnitAddStruct* u = s.m_units.get_unit_add(keys[i]);
-        if (u == nullptr || u->m_unit_typ_idx >= typ_n) {
-            continue;
-        }
-        const u16 ut = s.m_statics->unit().get_item(UnitStaticDataKey::from_raw(u->m_unit_typ_idx)).type;
-        if (!UnitUtilityHelper::is_type_for_land_army(ut)) {
-            continue;
-        }
-        keep[kn++] = keys[i];
-    }
-    if (kn == 0u) {
-        *head_io = UnitAddKey::None();
-        return false;
-    }
-    return UnitMovementMng::form_group_chain(s, keep, kn, head_io);
-}
-
-static bool pack_path_acc (
-    SectorPathGradients* spg,
-    u16 slot,
-    GameState& st,
-    u16 seat,
-    u16 sx,
-    u16 sy,
-    u16 dx,
-    u16 dy,
-    u8 acc) {
-    if (spg == nullptr || st.m_statics == nullptr) {
-        return false;
-    }
-    if (spg->pack_path(slot, st, *st.m_statics, sx, sy, dx, dy, seat, acc) && spg->ok(slot)) {
-        return true;
-    }
-    spg->release(slot);
-    return false;
-}
-
-//================================================================================================================================
 //=> - WarTurnHandler -
 //================================================================================================================================
 
@@ -163,8 +71,7 @@ WarTurnHandler::WarTurnHandler (GameState& s, u16 seat) :
     m_feed(nullptr),
     m_feed_i(U16_KEY_NULL),
     m_grp_n(0),
-    m_atk_n(0),
-    m_flag_i(U16_KEY_NULL),
+    m_armies(s, seat),
     m_tgt_n(0),
     m_tgt_i(0),
     m_sx(0),
@@ -179,39 +86,15 @@ WarTurnHandler::WarTurnHandler (GameState& s, u16 seat) :
     m_assign_busy(false),
     m_ready(false),
     m_feed_ok(false) {
-    for (u16 i = 0; i < k_atk_cap; ++i) {
-        m_atk[i].m_hd = U16_KEY_NULL;
-        m_atk[i].m_split = U16_KEY_NULL;
-        m_atk[i].m_tx = 0u;
-        m_atk[i].m_ty = 0u;
-        m_atk[i].m_idx = i;
-        m_atk[i].m_path_i = U16_KEY_NULL;
-        m_atk[i].m_front = U16_KEY_NULL;
-        m_atk[i].m_paths = nullptr;
-        m_atk[i].m_phase = ArmyPhase::Idle;
-        m_atk[i].m_stall = false;
-        m_atk[i].m_br_tot = 0u;
-        m_atk[i].m_br_last = 0u;
-        m_atk[i].m_assault = WarAssault::Fail;
-    }
 }
 
 WarTurnHandler::~WarTurnHandler () {
     feed_drop();
-    for (u16 i = 0; i < k_atk_cap; ++i) {
-        path_drop(i);
-    }
+    m_armies.path_drop_all();
 }
 
 void WarTurnHandler::path_drop (u16 army_i) {
-    if (army_i >= k_atk_cap) {
-        return;
-    }
-    if (m_atk[army_i].m_paths != nullptr && m_atk[army_i].m_path_i != U16_KEY_NULL) {
-        m_atk[army_i].m_paths->release(m_atk[army_i].m_path_i);
-    }
-    m_atk[army_i].m_paths = nullptr;
-    m_atk[army_i].m_path_i = U16_KEY_NULL;
+    m_armies.path_drop(army_i);
 }
 
 void WarTurnHandler::feed_drop () {
@@ -230,23 +113,6 @@ bool WarTurnHandler::feed_busy () const {
     return m_feed_ok && m_grp_n > 0u;
 }
 
-bool WarTurnHandler::cap_xy (u16* ox, u16* oy) const {
-    if (ox == nullptr || oy == nullptr || m_st.m_player_states == nullptr || m_seat >= m_st.m_player_n) {
-        return false;
-    }
-    const u16 ci = m_st.m_player_states[m_seat].m_muster_city;
-    if (ci == U16_KEY_NULL) {
-        return false;
-    }
-    const City* c = m_st.m_cities.get_city(ci);
-    if (c == nullptr || c->get_owner() != m_seat) {
-        return false;
-    }
-    *ox = c->get_x();
-    *oy = c->get_y();
-    return true;
-}
-
 bool WarTurnHandler::ok () const {
     return m_st.m_statics != nullptr
         && m_st.m_player_states != nullptr
@@ -254,46 +120,18 @@ bool WarTurnHandler::ok () const {
 }
 
 u16 WarTurnHandler::grp_use_n () const {
-    return (m_atk_n < k_grp_use) ? m_atk_n : k_grp_use;
-}
-
-static u16 wth_sec_at (const Whiteboard_2B* wb, u16 x, u16 y) {
-    if (wb == nullptr || !wb->ok() || x >= wb->w() || y >= wb->h()) {
-        return U16_KEY_NULL;
-    }
-    const u16 tag = wb->rd(x, y);
-    return (tag == 0u) ? U16_KEY_NULL : static_cast<u16>(tag - 1u);
-}
-
-static u16 wth_own_seed_sec (u16 seat, u16 tgt) {
-    if (tgt == U16_KEY_NULL) {
-        return U16_KEY_NULL;
-    }
-    if (SectorSupport::has_own_city(seat, tgt)) {
-        return tgt;
-    }
-    const LandSectorAdj* adj = WarTurnHandler::sec_adj();
-    if (adj == nullptr || !adj->ok()) {
-        return U16_KEY_NULL;
-    }
-    for (u16 e = adj->hd(tgt); e != U16_KEY_NULL; e = adj->nx(e)) {
-        const u16 n = adj->to(e);
-        if (SectorSupport::has_own_city(seat, n)) {
-            return n;
-        }
-    }
-    return U16_KEY_NULL;
+    return m_armies.grp_use_n();
 }
 
 bool WarTurnHandler::set_goal_army (u16 army_i, u16 x2, u16 y2) {
     PROF_TH_WAR_ENTER(__func__);
-    if (!ok() || army_i >= k_grp_use || army_i >= k_atk_cap || m_atk[army_i].m_hd == U16_KEY_NULL) {
+    if (!ok() || army_i >= k_grp_use || army_i >= k_atk_cap || m_armies.at(army_i).m_hd == U16_KEY_NULL) {
         LOG_WAR_SET_GOAL_FAIL::LOG(SC_U32(m_seat), SC_U32(x2), SC_U32(y2), SC_U32(m_st.m_current_turn));
         return false;
     }
     u16 ax = m_sx;
     u16 ay = m_sy;
-    const UnitAddStruct* u = m_st.m_units.get_unit_add(UnitAddKey::from_raw(m_atk[army_i].m_hd));
+    const UnitAddStruct* u = m_st.m_units.get_unit_add(UnitAddKey::from_raw(m_armies.at(army_i).m_hd));
     if (u != nullptr && u->m_x != U16_KEY_NULL) {
         ax = u->m_x;
         ay = u->m_y;
@@ -301,9 +139,9 @@ bool WarTurnHandler::set_goal_army (u16 army_i, u16 x2, u16 y2) {
     const Whiteboard_2B* wb = sec_wb();
     u16 to = m_sector;
     if (to == U16_KEY_NULL) {
-        to = wth_sec_at(wb, x2, y2);
+        to = WarTurnHandlerHelper::sec_at(wb, x2, y2);
     }
-    const u16 from = wth_own_seed_sec(m_seat, to);
+    const u16 from = WarTurnHandlerHelper::own_seed_sec(m_seat, to, sec_adj());
     u16 secs[2];
     u16 sn = 0u;
     if (from != U16_KEY_NULL) {
@@ -332,20 +170,20 @@ bool WarTurnHandler::set_goal_army (u16 army_i, u16 x2, u16 y2) {
     }
     if (!ok) {
         spg->release(slot);
-        ok = pack_path_acc(spg, slot, m_st, m_seat, ax, ay, x2, y2, acc);
+        ok = WarTurnHandlerHelper::pack_path_acc(spg, slot, m_st, m_seat, ax, ay, x2, y2, acc);
     }
     if (!ok) {
-        ok = pack_path_acc(spg, slot, m_st, m_seat, ax, ay, x2, y2, GenerateDistanceP2P::k_acc_none);
+        ok = WarTurnHandlerHelper::pack_path_acc(spg, slot, m_st, m_seat, ax, ay, x2, y2, GenerateDistanceP2P::k_acc_none);
     }
     if (!ok) {
         spg->release(slot);
         LOG_WAR_SET_GOAL_FAIL::LOG(SC_U32(m_seat), SC_U32(x2), SC_U32(y2), SC_U32(m_st.m_current_turn));
         return false;
     }
-    m_atk[army_i].m_path_i = slot;
-    m_atk[army_i].m_paths = spg;
-    m_atk[army_i].m_tx = x2;
-    m_atk[army_i].m_ty = y2;
+    m_armies.at(army_i).m_path_i = slot;
+    m_armies.at(army_i).m_paths = spg;
+    m_armies.at(army_i).m_tx = x2;
+    m_armies.at(army_i).m_ty = y2;
     return true;
 }
 
@@ -367,7 +205,7 @@ bool WarTurnHandler::set_goal (u16 x1, u16 y1, u16 x2, u16 y2) {
         return true;
     }
     for (u16 i = 0; i < n; ++i) {
-        if (m_atk[i].m_hd == U16_KEY_NULL) {
+        if (m_armies.at(i).m_hd == U16_KEY_NULL) {
             continue;
         }
         if (!set_goal_army(i, x2, y2)) {
@@ -381,6 +219,13 @@ bool WarTurnHandler::set_goal (u16 x1, u16 y1, u16 x2, u16 y2) {
 bool WarTurnHandler::make_muster_gradient (u16 x, u16 y) {
     PROF_TH_WAR_ENTER(__func__);
     if (!ok()) {
+        LOG_WAR_MUSTER_GRAD_FAIL::LOG(SC_U32(m_seat), SC_U32(x), SC_U32(y), SC_U32(m_st.m_current_turn));
+        return false;
+    }
+    if (m_armies.stg_on()) {
+        x = m_armies.stg_x();
+        y = m_armies.stg_y();
+    } else if (!m_armies.lock_stg(x, y)) {
         LOG_WAR_MUSTER_GRAD_FAIL::LOG(SC_U32(m_seat), SC_U32(x), SC_U32(y), SC_U32(m_st.m_current_turn));
         return false;
     }
@@ -431,7 +276,7 @@ u16 WarTurnHandler::do_total_muster () {
     if (!UnitMovementMng::muster_leave_one_defense(m_st, c->get_x(), c->get_y(), m_seat, &head)) {
         return m_grp_n;
     }
-    if (!filt_land_army_grp(m_st, &head)) {
+    if (!WarTurnHandlerHelper::filt_land_army_grp(m_st, &head)) {
         return m_grp_n;
     }
     UnitMovementMng::set_grp_campaign(m_st, head, 1u);
@@ -516,37 +361,16 @@ void WarTurnHandler::refill_grp (u16 head_idx) {
     }
 }
 
-bool WarTurnHandler::army_in_own_city (u16 army_i) const {
-    if (army_i >= k_atk_cap || m_atk[army_i].m_hd == U16_KEY_NULL) {
-        return false;
-    }
-    const UnitAddStruct* u = m_st.m_units.get_unit_add(UnitAddKey::from_raw(m_atk[army_i].m_hd));
-    if (u == nullptr || u->m_x == U16_KEY_NULL) {
-        return false;
-    }
-    const u16 cn = m_st.m_cities.get_city_count();
-    for (u16 i = 0; i < cn; ++i) {
-        const City* c = m_st.m_cities.get_city(i);
-        if (c == nullptr || c->get_owner() != m_seat) {
-            continue;
-        }
-        if (c->get_x() == u->m_x && c->get_y() == u->m_y) {
-            return true;
-        }
-    }
-    return false;
-}
-
 void WarTurnHandler::muster_pull_city_armies () {
     PROF_TH_WAR_ENTER(__func__);
     for (u16 i = 0; i < grp_use_n(); ++i) {
-        if (i == m_flag_i || m_atk[i].m_hd == U16_KEY_NULL) {
+        if (i == m_armies.flag_i() || m_armies.at(i).m_hd == U16_KEY_NULL) {
             continue;
         }
-        if (!army_in_own_city(i)) {
+        if (!WarTurnHandlerHelper::army_in_own_city(m_st, m_armies, m_seat, i)) {
             continue;
         }
-        const UnitAddStruct* u = m_st.m_units.get_unit_add(UnitAddKey::from_raw(m_atk[i].m_hd));
+        const UnitAddStruct* u = m_st.m_units.get_unit_add(UnitAddKey::from_raw(m_armies.at(i).m_hd));
         if (u != nullptr && u->m_x == m_sx && u->m_y == m_sy) {
             (void)merge_into_flag(i);
             continue;
@@ -638,6 +462,9 @@ bool WarTurnHandler::walk_muster () {
     if (pending) {
         return true;
     }
+    if (!WarTurnHandlerHelper::seat_on_tile(m_st, m_seat, m_sx, m_sy)) {
+        return true;
+    }
     LOG_WAR_MUSTER_PULL::LOG(
         SC_U32(m_seat), SC_U32(m_sx), SC_U32(m_sy), k_mpull_arr_front, SC_U32(m_st.m_current_turn));
     feed_drop();
@@ -675,9 +502,126 @@ bool WarTurnHandler::flatten_muster () {
     return true;
 }
 
+static bool wth_is_land_def_typ (const GameState& st, u16 typ_idx) {
+    if (st.m_statics == nullptr) {
+        return false;
+    }
+    const u16 un = st.m_statics->unit().get_item_count();
+    if (typ_idx >= un) {
+        return false;
+    }
+    const u16 ut = st.m_statics->unit().get_item(UnitStaticDataKey::from_raw(typ_idx)).type;
+    cstr nm = st.m_statics->unit_type().get_name(UnitTypeStaticDataKey::from_raw(ut));
+    return nm != nullptr && std::strcmp(nm, "LAND_DEFENSE") == 0;
+}
+
+static void wth_form_tile_stats (
+    const GameState& st,
+    u16 seat,
+    u16 x,
+    u16 y,
+    u16* heads,
+    u16* units,
+    u16* land_n,
+    u16* def_typ_n,
+    u16* city_def_n,
+    u16* camp_n,
+    u16* army_n) {
+    u16 hd_n = 0u;
+    u16 un = 0u;
+    u16 land = 0u;
+    u16 def_t = 0u;
+    u16 city_d = 0u;
+    u16 camp = 0u;
+    u16 army = 0u;
+    u16 cur = st.m_map.get_unit_hd(x, y);
+    while (cur != U16_KEY_NULL && hd_n < 4096u) {
+        const UnitAddStruct* hu = st.m_units.get_unit_add(UnitAddKey::from_raw(cur));
+        if (hu == nullptr) {
+            break;
+        }
+        const u16 nxt_tile = hu->m_next_unit_on_tile;
+        if (static_cast<u16>(hu->m_player_idx) == seat && hu->m_x != U16_KEY_NULL) {
+            ++hd_n;
+            UnitAddKey g = UnitAddKey::from_raw(cur);
+            while (g.is_valid() && un < 4096u) {
+                const UnitAddStruct* u = st.m_units.get_unit_add(g);
+                if (u == nullptr) {
+                    break;
+                }
+                ++un;
+                if (u->m_is_city_defense != 0u) {
+                    ++city_d;
+                }
+                if (u->m_in_campaign != 0u) {
+                    ++camp;
+                }
+                if (u->m_in_army != 0u) {
+                    ++army;
+                }
+                if (wth_is_land_def_typ(st, u->m_unit_typ_idx)) {
+                    ++def_t;
+                }
+                if (st.m_statics != nullptr) {
+                    const u16 typ_n = st.m_statics->unit().get_item_count();
+                    if (u->m_unit_typ_idx < typ_n) {
+                        const u16 ut = st.m_statics->unit().get_item(UnitStaticDataKey::from_raw(u->m_unit_typ_idx)).type;
+                        if (UnitUtilityHelper::is_type_for_land_army(ut)) {
+                            ++land;
+                        }
+                    }
+                }
+                if (u->m_next_unit_in_group == U16_KEY_NULL) {
+                    break;
+                }
+                g = UnitAddKey::from_raw(u->m_next_unit_in_group);
+            }
+        }
+        cur = nxt_tile;
+    }
+    if (heads != nullptr) {
+        *heads = hd_n;
+    }
+    if (units != nullptr) {
+        *units = un;
+    }
+    if (land_n != nullptr) {
+        *land_n = land;
+    }
+    if (def_typ_n != nullptr) {
+        *def_typ_n = def_t;
+    }
+    if (city_def_n != nullptr) {
+        *city_def_n = city_d;
+    }
+    if (camp_n != nullptr) {
+        *camp_n = camp;
+    }
+    if (army_n != nullptr) {
+        *army_n = army;
+    }
+}
+
 bool WarTurnHandler::form_army () {
     PROF_TH_WAR_ENTER(__func__);
+    auto log_fail = [this] (u16 reason) {
+        u16 heads = 0u;
+        u16 units = 0u;
+        u16 land_n = 0u;
+        u16 def_typ_n = 0u;
+        u16 city_def_n = 0u;
+        u16 camp_n = 0u;
+        u16 army_n = 0u;
+        wth_form_tile_stats(
+            m_st, m_seat, m_sx, m_sy,
+            &heads, &units, &land_n, &def_typ_n, &city_def_n, &camp_n, &army_n);
+        LOG_WAR_FORM_ARMY_FAIL_TILE::LOG(
+            SC_U32(m_seat), SC_U32(m_enemy), SC_U32(m_st.m_current_turn), SC_U32(reason),
+            SC_U32(m_sx), SC_U32(m_sy), SC_U32(heads), SC_U32(units),
+            SC_U32(land_n), SC_U32(def_typ_n), SC_U32(city_def_n), SC_U32(camp_n), SC_U32(army_n));
+    };
     if (!ok()) {
+        log_fail(0u);
         return false;
     }
     UnitAddKey head = UnitAddKey::None();
@@ -696,116 +640,50 @@ bool WarTurnHandler::form_army () {
             from_grp[gn++] = gk;
         }
         if (gn == 0u || !UnitMovementMng::flatten_groups(m_st, from_grp, gn, &head) || !head.is_valid()) {
-            return false;
+            if (!UnitGroupManagement::form_one_tile_army(m_st, m_sx, m_sy, m_seat, &head) || !head.is_valid()) {
+                log_fail(1u);
+                return false;
+            }
+        } else {
+            UnitMovementMng::set_grp_campaign(m_st, head, 1u);
         }
-        UnitMovementMng::set_grp_campaign(m_st, head, 1u);
     }
-    UnitAddKey parts[k_grp_use];
-    u16 part_n = 0u;
-    if (!UnitGroupManagement::partition_land_armies_by_arty(m_st, head, parts, k_grp_use, &part_n)
-        || part_n == 0u) {
+    {
+        UnitAddKey one = UnitAddKey::None();
+        if (UnitGroupManagement::form_one_tile_army(m_st, m_sx, m_sy, m_seat, &one) && one.is_valid()) {
+            head = one;
+        }
+    }
+    if (!head.is_valid()) {
+        log_fail(1u);
         return false;
     }
     m_grp_n = 0;
-    m_atk_n = 0u;
-    m_flag_i = U16_KEY_NULL;
-    u32 army_n = 0u;
-    u32 size_sum = 0u;
-    for (u16 i = 0; i < k_atk_cap; ++i) {
-        path_drop(i);
-        m_atk[i].m_hd = U16_KEY_NULL;
-        m_atk[i].m_split = U16_KEY_NULL;
-        m_atk[i].m_tx = m_tx;
-        m_atk[i].m_ty = m_ty;
-        m_atk[i].m_idx = i;
-        m_atk[i].m_front = U16_KEY_NULL;
-        m_atk[i].m_phase = ArmyPhase::Idle;
-        m_atk[i].m_stall = false;
-        m_atk[i].m_br_tot = 0u;
-        m_atk[i].m_br_last = 0u;
-        m_atk[i].m_assault = WarAssault::Fail;
-    }
-    for (u16 i = 0; i < part_n && i < k_grp_use; ++i) {
-        if (!parts[i].is_valid()) {
-            continue;
-        }
-        UnitMovementMng::set_grp_army(m_st, parts[i], 1u);
-        UnitMovementMng::set_grp_campaign(m_st, parts[i], 1u);
-        m_atk[i].m_hd = parts[i].value();
-        if (m_flag_i == U16_KEY_NULL) {
-            m_flag_i = i;
-            LOG_WAR_FLAG_SET::LOG(SC_U32(m_seat), SC_U32(m_flag_i), SC_U32(m_st.m_current_turn));
-        }
-        m_atk_n = static_cast<u16>(i + 1u);
-        UnitAddKey cur = parts[i];
-        while (cur.is_valid()) {
-            const UnitAddStruct* u = m_st.m_units.get_unit_add(cur);
-            if (u == nullptr) {
-                break;
-            }
-            ++army_n;
-            size_sum += static_cast<u32>(u->m_unit_size);
-            if (u->m_next_unit_in_group == U16_KEY_NULL) {
-                break;
-            }
-            cur = UnitAddKey::from_raw(u->m_next_unit_in_group);
-        }
-        EVAL_ARMY_STATE_TO_WAR::EVAL(m_st, parts[i].value());
-    }
-    if (m_atk_n == 0u) {
+    if (!m_armies.bind_formed_head(head, m_tx, m_ty)) {
+        log_fail(2u);
         return false;
     }
+    u32 army_n = 0u;
+    u32 size_sum = 0u;
+    UnitAddKey cur = head;
+    while (cur.is_valid()) {
+        const UnitAddStruct* u = m_st.m_units.get_unit_add(cur);
+        if (u == nullptr) {
+            break;
+        }
+        ++army_n;
+        size_sum += static_cast<u32>(u->m_unit_size);
+        if (u->m_next_unit_in_group == U16_KEY_NULL) {
+            break;
+        }
+        cur = UnitAddKey::from_raw(u->m_next_unit_in_group);
+    }
+    EVAL_ARMY_STATE_TO_WAR::EVAL(m_st, head.value());
     LOG_WAR_ARMY_SIZE::LOG(SC_U32(m_seat), SC_U32(army_n), SC_U32(size_sum), SC_U32(m_sx), SC_U32(m_sy), SC_U32(m_st.m_current_turn));
-    LOG_WAR_ARMY_GROUPS::LOG(SC_U32(m_seat), SC_U32(m_atk_n), SC_U32(m_st.m_current_turn));
+    LOG_WAR_ARMY_GROUPS::LOG(SC_U32(m_seat), SC_U32(m_armies.atk_n()), SC_U32(m_st.m_current_turn));
     return true;
 }
 
-bool WarTurnHandler::find_enemy_seed (u16 enemy, u16* ox, u16* oy) const {
-    PROF_TH_WAR_ENTER(__func__);
-    if (ox == nullptr || oy == nullptr) {
-        LOG_WAR_FIND_ENEMY_SEED_FAIL::LOG(SC_U32(m_seat), SC_U32(enemy), SC_U32(m_st.m_current_turn));
-        return false;
-    }
-    const u16 cn = m_st.m_cities.get_city_count();
-    u32 best = 0xFFFFFFFFu;
-    u16 bx = 0;
-    u16 by = 0;
-    bool found = false;
-    for (u16 i = 0; i < cn; ++i) {
-        const City* c = m_st.m_cities.get_city(i);
-        if (c == nullptr || c->get_owner() != enemy) {
-            continue;
-        }
-        const u16 x = c->get_x();
-        const u16 y = c->get_y();
-        const u8 t = m_st.m_map.get_terrain(x, y);
-        if (t == TERR_OCEAN[0] || t == TERR_SEA[0] || t == TERR_COASTAL[0]) {
-            continue;
-        }
-        if (t == TERR_INLAND_SEA[0] || t == TERR_INLAND_LAKE[0]) {
-            continue;
-        }
-        if (t == TERR_MOUNTAINS[0] || t == TERR_VOLCANO[0]) {
-            continue;
-        }
-        const u32 adx = m_sx > x ? static_cast<u32>(m_sx - x) : static_cast<u32>(x - m_sx);
-        const u32 ady = m_sy > y ? static_cast<u32>(m_sy - y) : static_cast<u32>(y - m_sy);
-        const u32 d = adx + ady;
-        if (!found || d < best) {
-            best = d;
-            bx = x;
-            by = y;
-            found = true;
-        }
-    }
-    if (!found) {
-        LOG_WAR_FIND_ENEMY_SEED_FAIL::LOG(SC_U32(m_seat), SC_U32(enemy), SC_U32(m_st.m_current_turn));
-        return false;
-    }
-    *ox = bx;
-    *oy = by;
-    return true;
-}
 
 bool WarTurnHandler::ensure_war (u16 other) {
     if (other >= m_st.m_player_n || other == m_seat || m_st.m_player_states == nullptr) {
@@ -865,21 +743,6 @@ bool WarTurnHandler::refill_targets (u16 enemy) {
     return apply_plan(plan);
 }
 
-bool WarTurnHandler::city_in_use (u16 x, u16 y, u16 skip_army) const {
-    for (u16 i = 0; i < grp_use_n(); ++i) {
-        if (i == skip_army || m_atk[i].m_hd == U16_KEY_NULL) {
-            continue;
-        }
-        if (m_atk[i].m_phase == ArmyPhase::Idle) {
-            continue;
-        }
-        if (m_atk[i].m_tx == x && m_atk[i].m_ty == y) {
-            return true;
-        }
-    }
-    return false;
-}
-
 bool WarTurnHandler::next_enemy_city (u16 enemy, u16* ox, u16* oy) {
     PROF_TH_WAR_ENTER(__func__);
     if (ox == nullptr || oy == nullptr) {
@@ -915,7 +778,7 @@ bool WarTurnHandler::next_enemy_city (u16 enemy, u16* ox, u16* oy) {
 bool WarTurnHandler::assign_army_city (u16 army_i, u16 enemy, u16* ox, u16* oy) {
     PROF_TH_WAR_ENTER(__func__);
     m_assign_busy = false;
-    if (army_i >= grp_use_n() || m_atk[army_i].m_hd == U16_KEY_NULL) {
+    if (army_i >= grp_use_n() || m_armies.at(army_i).m_hd == U16_KEY_NULL) {
         return false;
     }
     if (m_tgt_i >= m_tgt_n) {
@@ -938,7 +801,7 @@ bool WarTurnHandler::assign_army_city (u16 army_i, u16 enemy, u16* ox, u16* oy) 
             }
             continue;
         }
-        if (city_in_use(tx, ty, army_i)) {
+        if (WarTurnHandlerHelper::city_in_use(m_armies, tx, ty, army_i)) {
             saw_busy = true;
             continue;
         }
@@ -950,9 +813,9 @@ bool WarTurnHandler::assign_army_city (u16 army_i, u16 enemy, u16* ox, u16* oy) 
         if (own != U8_KEY_NULL) {
             (void)ensure_war(static_cast<u16>(own));
         }
-        m_atk[army_i].m_phase = ArmyPhase::March;
-        m_atk[army_i].m_assault = WarAssault::Fail;
-        m_atk[army_i].m_stall = false;
+        m_armies.at(army_i).m_phase = ArmyPhase::March;
+        m_armies.at(army_i).m_assault = WarAssault::Fail;
+        m_armies.at(army_i).m_stall = false;
         m_tx = tx;
         m_ty = ty;
         if (ox != nullptr) {
@@ -969,118 +832,101 @@ bool WarTurnHandler::assign_army_city (u16 army_i, u16 enemy, u16* ox, u16* oy) 
 
 bool WarTurnHandler::park_army (u16 army_i) {
     PROF_TH_WAR_ENTER(__func__);
-    if (army_i >= grp_use_n() || m_atk[army_i].m_hd == U16_KEY_NULL) {
+    if (army_i >= grp_use_n() || m_armies.at(army_i).m_hd == U16_KEY_NULL) {
         return false;
     }
-    const UnitAddStruct* u = m_st.m_units.get_unit_add(UnitAddKey::from_raw(m_atk[army_i].m_hd));
+    const UnitAddStruct* u = m_st.m_units.get_unit_add(UnitAddKey::from_raw(m_armies.at(army_i).m_hd));
     if (u != nullptr && u->m_x == m_sx && u->m_y == m_sy) {
-        m_atk[army_i].m_tx = m_sx;
-        m_atk[army_i].m_ty = m_sy;
-        m_atk[army_i].m_phase = ArmyPhase::Idle;
-        m_atk[army_i].m_assault = WarAssault::Fail;
-        m_atk[army_i].m_stall = false;
+        m_armies.at(army_i).m_tx = m_sx;
+        m_armies.at(army_i).m_ty = m_sy;
+        m_armies.at(army_i).m_phase = ArmyPhase::Idle;
+        m_armies.at(army_i).m_assault = WarAssault::Fail;
+        m_armies.at(army_i).m_stall = false;
         LOG_WAR_PARK::LOG(SC_U32(m_seat), SC_U32(army_i), SC_U32(m_sx), SC_U32(m_sy), SC_U32(m_st.m_current_turn));
         return true;
     }
     if (!set_goal_army(army_i, m_sx, m_sy)) {
         return false;
     }
-    m_atk[army_i].m_phase = ArmyPhase::Park;
-    m_atk[army_i].m_assault = WarAssault::Fail;
-    m_atk[army_i].m_stall = false;
+    m_armies.at(army_i).m_phase = ArmyPhase::Park;
+    m_armies.at(army_i).m_assault = WarAssault::Fail;
+    m_armies.at(army_i).m_stall = false;
     LOG_WAR_PARK::LOG(SC_U32(m_seat), SC_U32(army_i), SC_U32(m_sx), SC_U32(m_sy), SC_U32(m_st.m_current_turn));
-    return true;
-}
-
-bool WarTurnHandler::flag_xy (u16* ox, u16* oy) const {
-    if (ox == nullptr || oy == nullptr) {
-        return false;
-    }
-    if (m_flag_i != U16_KEY_NULL && m_flag_i < k_atk_cap && m_atk[m_flag_i].m_hd != U16_KEY_NULL) {
-        const UnitAddStruct* u = m_st.m_units.get_unit_add(UnitAddKey::from_raw(m_atk[m_flag_i].m_hd));
-        if (u != nullptr && u->m_x != U16_KEY_NULL) {
-            *ox = u->m_x;
-            *oy = u->m_y;
-            return true;
-        }
-    }
-    *ox = m_sx;
-    *oy = m_sy;
     return true;
 }
 
 bool WarTurnHandler::merge_into_flag (u16 army_i) {
     PROF_TH_WAR_ENTER(__func__);
-    if (m_flag_i == U16_KEY_NULL || army_i == m_flag_i || army_i >= k_atk_cap) {
+    if (m_armies.flag_i() == U16_KEY_NULL || army_i == m_armies.flag_i() || army_i >= k_atk_cap) {
         return false;
     }
-    if (m_atk[m_flag_i].m_hd == U16_KEY_NULL || m_atk[army_i].m_hd == U16_KEY_NULL) {
+    if (m_armies.at(m_armies.flag_i()).m_hd == U16_KEY_NULL || m_armies.at(army_i).m_hd == U16_KEY_NULL) {
         return false;
     }
     u16 fx = 0u;
     u16 fy = 0u;
-    if (!flag_xy(&fx, &fy)) {
+    if (!WarTurnHandlerHelper::flag_xy(m_st, m_armies, m_sx, m_sy, &fx, &fy)) {
         return false;
     }
-    const UnitAddStruct* ou = m_st.m_units.get_unit_add(UnitAddKey::from_raw(m_atk[army_i].m_hd));
+    const UnitAddStruct* ou = m_st.m_units.get_unit_add(UnitAddKey::from_raw(m_armies.at(army_i).m_hd));
     if (ou == nullptr || ou->m_x != fx || ou->m_y != fy) {
         return rejoin_flag(army_i);
     }
     UnitAddKey heads[2];
-    heads[0] = UnitAddKey::from_raw(m_atk[m_flag_i].m_hd);
-    heads[1] = UnitAddKey::from_raw(m_atk[army_i].m_hd);
+    heads[0] = UnitAddKey::from_raw(m_armies.at(m_armies.flag_i()).m_hd);
+    heads[1] = UnitAddKey::from_raw(m_armies.at(army_i).m_hd);
     UnitAddKey flat = UnitAddKey::None();
     if (!UnitMovementMng::flatten_groups(m_st, heads, 2u, &flat) || !flat.is_valid()) {
         return false;
     }
     UnitMovementMng::set_grp_army(m_st, flat, 1u);
     UnitMovementMng::set_grp_campaign(m_st, flat, 1u);
-    m_atk[m_flag_i].m_hd = flat.value();
-    m_atk[m_flag_i].m_split = U16_KEY_NULL;
-    m_atk[army_i].m_hd = U16_KEY_NULL;
-    m_atk[army_i].m_split = U16_KEY_NULL;
-    m_atk[army_i].m_phase = ArmyPhase::Idle;
-    m_atk[army_i].m_front = U16_KEY_NULL;
+    m_armies.at(m_armies.flag_i()).m_hd = flat.value();
+    m_armies.at(m_armies.flag_i()).m_split = U16_KEY_NULL;
+    m_armies.at(army_i).m_hd = U16_KEY_NULL;
+    m_armies.at(army_i).m_split = U16_KEY_NULL;
+    m_armies.at(army_i).m_phase = ArmyPhase::Idle;
+    m_armies.at(army_i).m_front = U16_KEY_NULL;
     LOG_WAR_MERGE_FLAG::LOG(
-        SC_U32(m_seat), SC_U32(army_i), SC_U32(m_flag_i), SC_U32(m_st.m_current_turn));
+        SC_U32(m_seat), SC_U32(army_i), SC_U32(m_armies.flag_i()), SC_U32(m_st.m_current_turn));
     return true;
 }
 
 bool WarTurnHandler::rejoin_flag (u16 army_i) {
     PROF_TH_WAR_ENTER(__func__);
-    if (army_i >= grp_use_n() || m_atk[army_i].m_hd == U16_KEY_NULL) {
+    if (army_i >= grp_use_n() || m_armies.at(army_i).m_hd == U16_KEY_NULL) {
         return false;
     }
-    if (m_flag_i == U16_KEY_NULL || army_i == m_flag_i || m_atk[m_flag_i].m_hd == U16_KEY_NULL) {
+    if (m_armies.flag_i() == U16_KEY_NULL || army_i == m_armies.flag_i() || m_armies.at(m_armies.flag_i()).m_hd == U16_KEY_NULL) {
         return park_army(army_i);
     }
     u16 fx = 0u;
     u16 fy = 0u;
-    if (!flag_xy(&fx, &fy)) {
+    if (!WarTurnHandlerHelper::flag_xy(m_st, m_armies, m_sx, m_sy, &fx, &fy)) {
         return park_army(army_i);
     }
-    const UnitAddStruct* u = m_st.m_units.get_unit_add(UnitAddKey::from_raw(m_atk[army_i].m_hd));
+    const UnitAddStruct* u = m_st.m_units.get_unit_add(UnitAddKey::from_raw(m_armies.at(army_i).m_hd));
     if (u != nullptr && u->m_x == fx && u->m_y == fy) {
         return merge_into_flag(army_i);
     }
     if (!set_goal_army(army_i, fx, fy)) {
         return park_army(army_i);
     }
-    m_atk[army_i].m_phase = ArmyPhase::Rally;
-    m_atk[army_i].m_assault = WarAssault::Fail;
-    m_atk[army_i].m_stall = false;
+    m_armies.at(army_i).m_phase = ArmyPhase::Rally;
+    m_armies.at(army_i).m_assault = WarAssault::Fail;
+    m_armies.at(army_i).m_stall = false;
     LOG_WAR_RALLY::LOG(SC_U32(m_seat), SC_U32(army_i), SC_U32(fx), SC_U32(fy), SC_U32(m_st.m_current_turn));
     return true;
 }
 
 bool WarTurnHandler::absorb_muster_to_flag () {
     PROF_TH_WAR_ENTER(__func__);
-    if (m_flag_i == U16_KEY_NULL || m_flag_i >= k_atk_cap || m_atk[m_flag_i].m_hd == U16_KEY_NULL) {
+    if (m_armies.flag_i() == U16_KEY_NULL || m_armies.flag_i() >= k_atk_cap || m_armies.at(m_armies.flag_i()).m_hd == U16_KEY_NULL) {
         return false;
     }
     UnitAddKey heads[k_grp_cap];
     u16 hn = 0u;
-    heads[hn++] = UnitAddKey::from_raw(m_atk[m_flag_i].m_hd);
+    heads[hn++] = UnitAddKey::from_raw(m_armies.at(m_armies.flag_i()).m_hd);
     for (u16 i = 0; i < m_grp_n && hn < k_grp_cap; ++i) {
         if (m_grp[i].m_hd == U16_KEY_NULL) {
             continue;
@@ -1104,18 +950,18 @@ bool WarTurnHandler::absorb_muster_to_flag () {
     }
     UnitMovementMng::set_grp_army(m_st, flat, 1u);
     UnitMovementMng::set_grp_campaign(m_st, flat, 1u);
-    m_atk[m_flag_i].m_hd = flat.value();
-    m_atk[m_flag_i].m_split = U16_KEY_NULL;
+    m_armies.at(m_armies.flag_i()).m_hd = flat.value();
+    m_armies.at(m_armies.flag_i()).m_split = U16_KEY_NULL;
     m_grp_n = 0u;
     return true;
 }
 
 bool WarTurnHandler::queue_pending () const {
     for (u16 i = 0; i < grp_use_n(); ++i) {
-        if (m_atk[i].m_hd == U16_KEY_NULL) {
+        if (m_armies.at(i).m_hd == U16_KEY_NULL) {
             continue;
         }
-        if (m_atk[i].m_phase == ArmyPhase::Park || m_atk[i].m_phase == ArmyPhase::Rally) {
+        if (m_armies.at(i).m_phase == ArmyPhase::Park || m_armies.at(i).m_phase == ArmyPhase::Rally) {
             return true;
         }
     }
@@ -1132,10 +978,10 @@ bool WarTurnHandler::set_target_city (u16 enemy, u16* ox, u16* oy) {
     bool any = false;
     u16 first_tx = 0u;
     u16 first_ty = 0u;
-    if (m_flag_i != U16_KEY_NULL && m_flag_i < grp_use_n() && m_atk[m_flag_i].m_hd != U16_KEY_NULL) {
+    if (m_armies.flag_i() != U16_KEY_NULL && m_armies.flag_i() < grp_use_n() && m_armies.at(m_armies.flag_i()).m_hd != U16_KEY_NULL) {
         u16 tx = 0u;
         u16 ty = 0u;
-        if (assign_army_city(m_flag_i, enemy, &tx, &ty)) {
+        if (assign_army_city(m_armies.flag_i(), enemy, &tx, &ty)) {
             first_tx = tx;
             first_ty = ty;
             any = true;
@@ -1145,7 +991,7 @@ bool WarTurnHandler::set_target_city (u16 enemy, u16* ox, u16* oy) {
         }
     }
     for (u16 i = 0; i < grp_use_n(); ++i) {
-        if (i == m_flag_i || m_atk[i].m_hd == U16_KEY_NULL) {
+        if (i == m_armies.flag_i() || m_armies.at(i).m_hd == U16_KEY_NULL) {
             continue;
         }
         u16 tx = 0u;
@@ -1189,12 +1035,12 @@ bool WarTurnHandler::retarget_idle (u16 enemy, u16* ox, u16* oy) {
     u16 first_tx = 0u;
     u16 first_ty = 0u;
     auto drop = [this] (u16 i) {
-        UnitMovementMng::set_grp_campaign(m_st, UnitAddKey::from_raw(m_atk[i].m_hd), 0u);
-        UnitMovementMng::set_grp_army(m_st, UnitAddKey::from_raw(m_atk[i].m_hd), 0u);
+        UnitMovementMng::set_grp_campaign(m_st, UnitAddKey::from_raw(m_armies.at(i).m_hd), 0u);
+        UnitMovementMng::set_grp_army(m_st, UnitAddKey::from_raw(m_armies.at(i).m_hd), 0u);
         drop_army(i);
     };
     auto try_one = [&] (u16 i) {
-        if (m_atk[i].m_hd == U16_KEY_NULL || m_atk[i].m_phase != ArmyPhase::Idle) {
+        if (m_armies.at(i).m_hd == U16_KEY_NULL || m_armies.at(i).m_phase != ArmyPhase::Idle) {
             return;
         }
         u16 tx = 0u;
@@ -1212,7 +1058,7 @@ bool WarTurnHandler::retarget_idle (u16 enemy, u16* ox, u16* oy) {
             any = true;
             return;
         }
-        if (i != m_flag_i) {
+        if (i != m_armies.flag_i()) {
             if (rejoin_flag(i)) {
                 any = true;
                 return;
@@ -1220,19 +1066,19 @@ bool WarTurnHandler::retarget_idle (u16 enemy, u16* ox, u16* oy) {
         }
         drop(i);
     };
-    if (m_flag_i != U16_KEY_NULL && m_flag_i < grp_use_n()) {
-        try_one(m_flag_i);
+    if (m_armies.flag_i() != U16_KEY_NULL && m_armies.flag_i() < grp_use_n()) {
+        try_one(m_armies.flag_i());
     }
     for (u16 i = 0; i < grp_use_n(); ++i) {
-        if (i == m_flag_i) {
+        if (i == m_armies.flag_i()) {
             continue;
         }
         try_one(i);
     }
-    if (m_flag_i == U16_KEY_NULL) {
+    if (m_armies.flag_i() == U16_KEY_NULL) {
         for (u16 i = 0; i < grp_use_n(); ++i) {
-            if (m_atk[i].m_hd != U16_KEY_NULL) {
-                m_flag_i = i;
+            if (m_armies.at(i).m_hd != U16_KEY_NULL) {
+                m_armies.set_flag_i(i);
                 break;
             }
         }
@@ -1273,12 +1119,12 @@ bool WarTurnHandler::retarget_idle (u16 enemy, u16* ox, u16* oy) {
 
 ArmyTurnRslt WarTurnHandler::army_handle (u16 army_i) {
     PROF_TH_WAR_ENTER(__func__);
-    if (!ok() || army_i >= grp_use_n() || m_atk[army_i].m_hd == U16_KEY_NULL) {
+    if (!ok() || army_i >= grp_use_n() || m_armies.at(army_i).m_hd == U16_KEY_NULL) {
         return ArmyTurnRslt::Stop;
     }
-    const bool rallying = (m_atk[army_i].m_phase == ArmyPhase::Rally);
-    const bool parking = (m_atk[army_i].m_phase == ArmyPhase::Park);
-    const ArmyTurnRslt r = ArmyTurnHandler::handle(m_st, m_seat, m_enemy, m_atk[army_i]);
+    const bool rallying = (m_armies.at(army_i).m_phase == ArmyPhase::Rally);
+    const bool parking = (m_armies.at(army_i).m_phase == ArmyPhase::Park);
+    const ArmyTurnRslt r = ArmyTurnHandler::handle(m_st, m_seat, m_enemy, m_armies.at(army_i));
     if ((rallying || parking) && r == ArmyTurnRslt::NeedTarget) {
         if (merge_into_flag(army_i)) {
             return ArmyTurnRslt::Busy;
@@ -1287,7 +1133,7 @@ ArmyTurnRslt WarTurnHandler::army_handle (u16 army_i) {
             return ArmyTurnRslt::Busy;
         }
     }
-    if (m_atk[army_i].m_phase == ArmyPhase::Rejoin || r == ArmyTurnRslt::NeedTarget) {
+    if (m_armies.at(army_i).m_phase == ArmyPhase::Rejoin || r == ArmyTurnRslt::NeedTarget) {
         sync_from_army(army_i);
     }
     return r;
@@ -1297,34 +1143,35 @@ void WarTurnHandler::sync_from_army (u16 army_i) {
     if (army_i >= k_atk_cap) {
         return;
     }
-    m_tx = m_atk[army_i].m_tx;
-    m_ty = m_atk[army_i].m_ty;
-    if (army_i != m_flag_i) {
+    m_tx = m_armies.at(army_i).m_tx;
+    m_ty = m_armies.at(army_i).m_ty;
+    if (army_i != m_armies.flag_i()) {
         return;
     }
-    if (m_sx == m_atk[army_i].m_tx && m_sy == m_atk[army_i].m_ty) {
+    if (m_sx == m_armies.at(army_i).m_tx && m_sy == m_armies.at(army_i).m_ty) {
         return;
     }
-    m_sx = m_atk[army_i].m_tx;
-    m_sy = m_atk[army_i].m_ty;
+    m_sx = m_armies.at(army_i).m_tx;
+    m_sy = m_armies.at(army_i).m_ty;
+    m_armies.force_stg(m_sx, m_sy);
     LOG_WAR_MUSTER_PULL::LOG(
         SC_U32(m_seat), SC_U32(m_sx), SC_U32(m_sy), k_mpull_staging, SC_U32(m_st.m_current_turn));
 }
 
 bool WarTurnHandler::stalled () const {
-    return m_atk_n > 0u && m_atk[0].m_stall;
+    return m_armies.atk_n() > 0u && m_armies.at(0).m_stall;
 }
 
 u32 WarTurnHandler::br_tot () const {
-    return (m_atk_n > 0u) ? m_atk[0].m_br_tot : 0u;
+    return (m_armies.atk_n() > 0u) ? m_armies.at(0).m_br_tot : 0u;
 }
 
 u32 WarTurnHandler::br_last () const {
-    return (m_atk_n > 0u) ? m_atk[0].m_br_last : 0u;
+    return (m_armies.atk_n() > 0u) ? m_armies.at(0).m_br_last : 0u;
 }
 
 bool WarTurnHandler::pick_staging_city (const GameState& s, u16 seat, u16 enemy, u16* ox, u16* oy) {
-    return WarStagingSelector::pick(s, seat, enemy, ox, oy);
+    return WarTurnHandlerHelper::pick_staging_city(s, seat, enemy, ox, oy);
 }
 
 u16 WarTurnHandler::muster_n () const {
@@ -1332,49 +1179,35 @@ u16 WarTurnHandler::muster_n () const {
 }
 
 void WarTurnHandler::muster_units (u32* unit_n, u32* size_sum) const {
-    u32 un = 0u;
-    u32 sz = 0u;
-    for (u16 i = 0; i < m_grp_n; ++i) {
-        UnitAddKey cur = UnitAddKey::from_raw(m_grp[i].m_hd);
-        while (cur.is_valid()) {
-            const UnitAddStruct* u = m_st.m_units.get_unit_add(cur);
-            if (u == nullptr) {
-                break;
-            }
-            ++un;
-            sz += static_cast<u32>(u->m_unit_size);
-            if (u->m_next_unit_in_group == U16_KEY_NULL) {
-                break;
-            }
-            cur = UnitAddKey::from_raw(u->m_next_unit_in_group);
-        }
-    }
-    if (unit_n != nullptr) {
-        *unit_n = un;
-    }
-    if (size_sum != nullptr) {
-        *size_sum = sz;
-    }
+    WarTurnHandlerHelper::muster_units(m_st, m_grp, m_grp_n, unit_n, size_sum);
 }
 
 bool WarTurnHandler::is_exposed (u16 i) const {
     return i < m_grp_n && m_grp[i].m_exp < k_exp_lim;
 }
 
+ArmyGroupManager& WarTurnHandler::armies () {
+    return m_armies;
+}
+
+const ArmyGroupManager& WarTurnHandler::armies () const {
+    return m_armies;
+}
+
 WarArmy* WarTurnHandler::army (u16 i) {
-    return (i < k_atk_cap) ? &m_atk[i] : nullptr;
+    return m_armies.army(i);
 }
 
 const WarArmy* WarTurnHandler::army (u16 i) const {
-    return (i < k_atk_cap) ? &m_atk[i] : nullptr;
+    return m_armies.army(i);
 }
 
 u16 WarTurnHandler::atk_hd (u16 i) const {
-    return (i < k_atk_cap) ? m_atk[i].m_hd : U16_KEY_NULL;
+    return m_armies.atk_hd(i);
 }
 
 u16 WarTurnHandler::split_hd (u16 i) const {
-    return (i < k_atk_cap) ? m_atk[i].m_split : U16_KEY_NULL;
+    return m_armies.split_hd(i);
 }
 
 void WarTurnHandler::clr_campaign () {
@@ -1390,16 +1223,15 @@ void WarTurnHandler::clr_campaign () {
         }
     }
     for (u16 i = 0; i < k_atk_cap; ++i) {
-        if (m_atk[i].m_hd != U16_KEY_NULL) {
-            EVAL_ARMY_STATE_PEACE::EVAL(m_st, m_atk[i].m_hd);
-            UnitMovementMng::set_grp_campaign(m_st, UnitAddKey::from_raw(m_atk[i].m_hd), 0u);
+        if (m_armies.at(i).m_hd != U16_KEY_NULL) {
+            EVAL_ARMY_STATE_PEACE::EVAL(m_st, m_armies.at(i).m_hd);
         }
-        if (m_atk[i].m_split != U16_KEY_NULL) {
-            EVAL_ARMY_STATE_PEACE::EVAL(m_st, m_atk[i].m_split);
-            UnitMovementMng::set_grp_campaign(m_st, UnitAddKey::from_raw(m_atk[i].m_split), 0u);
+        if (m_armies.at(i).m_split != U16_KEY_NULL) {
+            EVAL_ARMY_STATE_PEACE::EVAL(m_st, m_armies.at(i).m_split);
         }
-        path_drop(i);
     }
+    m_armies.clr_campaign();
+    m_armies.path_drop_all();
 }
 
 void WarTurnHandler::clr_army_flags () {
@@ -1408,41 +1240,18 @@ void WarTurnHandler::clr_army_flags () {
             UnitMovementMng::set_grp_army(m_st, UnitAddKey::from_raw(m_grp[i].m_hd), 0u);
         }
     }
-    for (u16 i = 0; i < k_atk_cap; ++i) {
-        if (m_atk[i].m_hd != U16_KEY_NULL) {
-            UnitMovementMng::set_grp_army(m_st, UnitAddKey::from_raw(m_atk[i].m_hd), 0u);
-        }
-        if (m_atk[i].m_split != U16_KEY_NULL) {
-            UnitMovementMng::set_grp_army(m_st, UnitAddKey::from_raw(m_atk[i].m_split), 0u);
-        }
-    }
+    m_armies.clr_army_flags();
 }
 
 u32 WarTurnHandler::army_size (u16 army_i) const {
-    if (army_i >= k_atk_cap || m_atk[army_i].m_hd == U16_KEY_NULL) {
-        return 0u;
-    }
-    u32 sz = 0u;
-    UnitAddKey cur = UnitAddKey::from_raw(m_atk[army_i].m_hd);
-    while (cur.is_valid()) {
-        const UnitAddStruct* u = m_st.m_units.get_unit_add(cur);
-        if (u == nullptr) {
-            break;
-        }
-        sz += static_cast<u32>(u->m_unit_size);
-        if (u->m_next_unit_in_group == U16_KEY_NULL) {
-            break;
-        }
-        cur = UnitAddKey::from_raw(u->m_next_unit_in_group);
-    }
-    return sz;
+    return m_armies.army_size(army_i);
 }
 
 u16 WarTurnHandler::weakest_army () const {
     u16 best = U16_KEY_NULL;
     u32 best_sz = 0xFFFFFFFFu;
     for (u16 i = 0; i < grp_use_n(); ++i) {
-        if (m_atk[i].m_hd == U16_KEY_NULL || m_atk[i].m_front == U16_KEY_NULL) {
+        if (m_armies.at(i).m_hd == U16_KEY_NULL || m_armies.at(i).m_front == U16_KEY_NULL) {
             continue;
         }
         const u32 sz = army_size(i);
@@ -1455,67 +1264,19 @@ u16 WarTurnHandler::weakest_army () const {
 }
 
 bool WarTurnHandler::bind_standing (u16 i, u16 hd, u16 front) {
-    if (i >= k_grp_use || hd == U16_KEY_NULL) {
-        return false;
-    }
-    const UnitAddStruct* u = m_st.m_units.get_unit_add(UnitAddKey::from_raw(hd));
-    if (u == nullptr) {
-        return false;
-    }
-    path_drop(i);
-    m_atk[i].m_hd = hd;
-    m_atk[i].m_split = U16_KEY_NULL;
-    m_atk[i].m_front = front;
-    m_atk[i].m_idx = i;
-    m_atk[i].m_phase = ArmyPhase::Idle;
-    m_atk[i].m_stall = false;
-    m_atk[i].m_br_tot = 0u;
-    m_atk[i].m_br_last = 0u;
-    m_atk[i].m_assault = WarAssault::Fail;
-    UnitMovementMng::set_grp_army(m_st, UnitAddKey::from_raw(hd), 1u);
-    UnitMovementMng::set_grp_campaign(m_st, UnitAddKey::from_raw(hd), 1u);
-    if (static_cast<u16>(i + 1u) > m_atk_n) {
-        m_atk_n = static_cast<u16>(i + 1u);
-    }
-    if (m_flag_i == U16_KEY_NULL) {
-        m_flag_i = i;
-        LOG_WAR_FLAG_SET::LOG(SC_U32(m_seat), SC_U32(m_flag_i), SC_U32(m_st.m_current_turn));
-    }
-    return true;
+    return m_armies.bind_standing(i, hd, front);
 }
 
 u16 WarTurnHandler::flag_i () const {
-    return m_flag_i;
+    return m_armies.flag_i();
 }
 
 void WarTurnHandler::drop_army (u16 army_i) {
-    if (army_i >= k_atk_cap) {
-        return;
-    }
-    path_drop(army_i);
-    m_atk[army_i].m_hd = U16_KEY_NULL;
-    m_atk[army_i].m_split = U16_KEY_NULL;
-    m_atk[army_i].m_phase = ArmyPhase::Idle;
-    m_atk[army_i].m_front = U16_KEY_NULL;
-    if (m_flag_i != army_i) {
-        return;
-    }
-    m_flag_i = U16_KEY_NULL;
-    for (u16 i = 0; i < grp_use_n(); ++i) {
-        if (m_atk[i].m_hd != U16_KEY_NULL) {
-            m_flag_i = i;
-            break;
-        }
-    }
+    m_armies.drop_army(army_i);
 }
 
 bool WarTurnHandler::has_armies () const {
-    for (u16 i = 0; i < grp_use_n(); ++i) {
-        if (m_atk[i].m_hd != U16_KEY_NULL) {
-            return true;
-        }
-    }
-    return false;
+    return m_armies.has_armies();
 }
 
 bool WarTurnHandler::tick_reassemble (BorderFront* fronts, u16 n) {
@@ -1535,10 +1296,10 @@ bool WarTurnHandler::tick_reassemble (BorderFront* fronts, u16 n) {
         u16 heads[k_grp_use];
         u16 hn = 0u;
         for (u16 i = 0; i < grp_use_n(); ++i) {
-            if (m_atk[i].m_hd == U16_KEY_NULL || m_atk[i].m_front != f) {
+            if (m_armies.at(i).m_hd == U16_KEY_NULL || m_armies.at(i).m_front != f) {
                 continue;
             }
-            heads[hn++] = m_atk[i].m_hd;
+            heads[hn++] = m_armies.at(i).m_hd;
         }
         if (hn == 0u) {
             continue;
@@ -1572,7 +1333,7 @@ bool WarTurnHandler::start_reinforce (BorderFront* fronts, u16 n) {
     if (wi == U16_KEY_NULL) {
         return false;
     }
-    const u16 fi = m_atk[wi].m_front;
+    const u16 fi = m_armies.at(wi).m_front;
     if (fi >= n || !BorderTurnHandler::slot_city(fronts[fi].m_city)) {
         return false;
     }
@@ -1584,21 +1345,24 @@ bool WarTurnHandler::start_reinforce (BorderFront* fronts, u16 n) {
     u16 dy = c->get_y();
     u16 fx = 0u;
     u16 fy = 0u;
-    if (flag_xy(&fx, &fy)) {
+    if (WarTurnHandlerHelper::flag_xy(m_st, m_armies, m_sx, m_sy, &fx, &fy)) {
         dx = fx;
         dy = fy;
     }
     m_hold_sx = m_sx;
     m_hold_sy = m_sy;
+    m_armies.unlock_stg();
     if (!make_muster_gradient(dx, dy)) {
         m_sx = m_hold_sx;
         m_sy = m_hold_sy;
+        m_armies.force_stg(m_hold_sx, m_hold_sy);
         return false;
     }
     if (do_total_muster() == 0u) {
         feed_drop();
         m_sx = m_hold_sx;
         m_sy = m_hold_sy;
+        m_armies.force_stg(m_hold_sx, m_hold_sy);
         return false;
     }
     m_re_i = wi;
@@ -1607,7 +1371,7 @@ bool WarTurnHandler::start_reinforce (BorderFront* fronts, u16 n) {
 
 bool WarTurnHandler::finish_reinforce () {
     feed_drop();
-    if (m_re_i == U16_KEY_NULL || m_re_i >= k_atk_cap || m_atk[m_re_i].m_hd == U16_KEY_NULL) {
+    if (m_re_i == U16_KEY_NULL || m_re_i >= k_atk_cap || m_armies.at(m_re_i).m_hd == U16_KEY_NULL) {
         for (u16 i = 0; i < m_grp_n; ++i) {
             if (m_grp[i].m_hd != U16_KEY_NULL) {
                 UnitMovementMng::set_grp_campaign(m_st, UnitAddKey::from_raw(m_grp[i].m_hd), 0u);
@@ -1617,15 +1381,16 @@ bool WarTurnHandler::finish_reinforce () {
         m_grp_n = 0u;
         m_sx = m_hold_sx;
         m_sy = m_hold_sy;
+        m_armies.force_stg(m_hold_sx, m_hold_sy);
         return false;
     }
     u16 fx = 0u;
     u16 fy = 0u;
-    const bool flag_here = flag_xy(&fx, &fy) && fx == m_sx && fy == m_sy;
+    const bool flag_here = WarTurnHandlerHelper::flag_xy(m_st, m_armies, m_sx, m_sy, &fx, &fy) && fx == m_sx && fy == m_sy;
     if (flag_here) {
         UnitAddKey heads[k_grp_cap];
         u16 hn = 0u;
-        heads[hn++] = UnitAddKey::from_raw(m_atk[m_re_i].m_hd);
+        heads[hn++] = UnitAddKey::from_raw(m_armies.at(m_re_i).m_hd);
         for (u16 i = 0; i < m_grp_n && hn < k_grp_cap; ++i) {
             if (m_grp[i].m_hd == U16_KEY_NULL) {
                 continue;
@@ -1643,7 +1408,7 @@ bool WarTurnHandler::finish_reinforce () {
             if (UnitMovementMng::flatten_groups(m_st, heads, hn, &flat) && flat.is_valid()) {
                 UnitMovementMng::set_grp_army(m_st, flat, 1u);
                 UnitMovementMng::set_grp_campaign(m_st, flat, 1u);
-                m_atk[m_re_i].m_hd = flat.value();
+                m_armies.at(m_re_i).m_hd = flat.value();
             }
         }
     } else {
@@ -1659,7 +1424,7 @@ bool WarTurnHandler::finish_reinforce () {
             }
             u16 slot = U16_KEY_NULL;
             for (u16 a = 0; a < k_grp_use; ++a) {
-                if (m_atk[a].m_hd == U16_KEY_NULL) {
+                if (m_armies.at(a).m_hd == U16_KEY_NULL) {
                     slot = a;
                     break;
                 }
@@ -1670,11 +1435,11 @@ bool WarTurnHandler::finish_reinforce () {
             }
             UnitMovementMng::set_grp_army(m_st, key, 1u);
             UnitMovementMng::set_grp_campaign(m_st, key, 1u);
-            m_atk[slot].m_hd = key.value();
-            m_atk[slot].m_split = U16_KEY_NULL;
-            m_atk[slot].m_front = m_atk[m_re_i].m_front;
-            if (slot >= m_atk_n) {
-                m_atk_n = static_cast<u16>(slot + 1u);
+            m_armies.at(slot).m_hd = key.value();
+            m_armies.at(slot).m_split = U16_KEY_NULL;
+            m_armies.at(slot).m_front = m_armies.at(m_re_i).m_front;
+            if (slot >= m_armies.atk_n()) {
+                m_armies.set_atk_n(static_cast<u16>(slot + 1u));
             }
             (void)rejoin_flag(slot);
         }
@@ -1683,6 +1448,7 @@ bool WarTurnHandler::finish_reinforce () {
     m_re_i = U16_KEY_NULL;
     m_sx = m_hold_sx;
     m_sy = m_hold_sy;
+    m_armies.force_stg(m_hold_sx, m_hold_sy);
     return true;
 }
 
@@ -1706,11 +1472,11 @@ u16 WarTurnHandler::enemy () const {
 }
 
 u16 WarTurnHandler::staging_x () const {
-    return m_sx;
+    return m_armies.stg_on() ? m_armies.stg_x() : m_sx;
 }
 
 u16 WarTurnHandler::staging_y () const {
-    return m_sy;
+    return m_armies.stg_on() ? m_armies.stg_y() : m_sy;
 }
 
 u16 WarTurnHandler::target_x () const {
@@ -1765,14 +1531,8 @@ struct WarSlot {
     WarPhase m_phase;
 };
 
-struct StandArmy {
-    u16 m_hd;
-    u16 m_front;
-};
-
 static WarSlot g_war[WarTurnHandler::k_seat_cap];
 static BorderFront g_fronts[WarTurnHandler::k_seat_cap][WarTurnHandler::k_front_use];
-static StandArmy g_stand[WarTurnHandler::k_seat_cap][WarTurnHandler::k_grp_use];
 static GameState* g_war_st = nullptr;
 static u16 g_war_n = 0u;
 static GenLandSectors* g_gls = nullptr;
@@ -1799,72 +1559,6 @@ static void fronts_idle_all (u16 n) {
     }
 }
 
-static void stand_idle_seat (u16 seat) {
-    if (seat >= WarTurnHandler::k_seat_cap) {
-        return;
-    }
-    for (u16 i = 0; i < WarTurnHandler::k_grp_use; ++i) {
-        g_stand[seat][i].m_hd = U16_KEY_NULL;
-        g_stand[seat][i].m_front = U16_KEY_NULL;
-    }
-}
-
-static void stand_idle_all (u16 n) {
-    const u16 lim = (n < WarTurnHandler::k_seat_cap) ? n : WarTurnHandler::k_seat_cap;
-    for (u16 s = 0; s < lim; ++s) {
-        stand_idle_seat(s);
-    }
-}
-
-static void stand_save (u16 seat, WarTurnHandler* camp) {
-    stand_idle_seat(seat);
-    if (camp == nullptr || seat >= WarTurnHandler::k_seat_cap) {
-        return;
-    }
-    for (u16 i = 0; i < WarTurnHandler::k_grp_use; ++i) {
-        const WarArmy* a = camp->army(i);
-        if (a == nullptr || a->m_hd == U16_KEY_NULL) {
-            continue;
-        }
-        g_stand[seat][i].m_hd = a->m_hd;
-        g_stand[seat][i].m_front = a->m_front;
-    }
-}
-
-static void stand_clear_front (GameState& st, u16 seat, u16 fi) {
-    if (seat >= WarTurnHandler::k_seat_cap) {
-        return;
-    }
-    for (u16 i = 0; i < WarTurnHandler::k_grp_use; ++i) {
-        if (g_stand[seat][i].m_front != fi || g_stand[seat][i].m_hd == U16_KEY_NULL) {
-            continue;
-        }
-        UnitMovementMng::set_grp_army(st, UnitAddKey::from_raw(g_stand[seat][i].m_hd), 0u);
-        g_stand[seat][i].m_hd = U16_KEY_NULL;
-        g_stand[seat][i].m_front = U16_KEY_NULL;
-    }
-}
-
-static u16 stand_load (WarTurnHandler& camp, u16 seat) {
-    u16 n = 0u;
-    if (seat >= WarTurnHandler::k_seat_cap) {
-        return 0u;
-    }
-    for (u16 i = 0; i < WarTurnHandler::k_grp_use; ++i) {
-        const u16 hd = g_stand[seat][i].m_hd;
-        if (hd == U16_KEY_NULL) {
-            continue;
-        }
-        if (!camp.bind_standing(i, hd, g_stand[seat][i].m_front)) {
-            g_stand[seat][i].m_hd = U16_KEY_NULL;
-            g_stand[seat][i].m_front = U16_KEY_NULL;
-            continue;
-        }
-        n = static_cast<u16>(n + 1u);
-    }
-    return n;
-}
-
 static u16 front_find_pl (u16 seat, u16 pl) {
     if (seat >= WarTurnHandler::k_seat_cap || pl == U16_KEY_NULL) {
         return U16_KEY_NULL;
@@ -1886,20 +1580,6 @@ static u16 front_find_idle (u16 seat) {
     }
     for (u16 i = 0; i < WarTurnHandler::k_front_use; ++i) {
         if (BorderTurnHandler::slot_idle(g_fronts[seat][i].m_city)) {
-            return i;
-        }
-    }
-    return U16_KEY_NULL;
-}
-
-static u16 city_at_xy (const GameState& st, u16 seat, u16 x, u16 y) {
-    const u16 cn = st.m_cities.get_city_count();
-    for (u16 i = 0; i < cn; ++i) {
-        const City* c = st.m_cities.get_city(i);
-        if (c == nullptr || c->get_owner() != seat) {
-            continue;
-        }
-        if (c->get_x() == x && c->get_y() == y) {
             return i;
         }
     }
@@ -1939,12 +1619,37 @@ static bool front_ensure (GameState& st, u16 seat, u16 enemy, u16* out_fi) {
     }
     u16 sx = 0u;
     u16 sy = 0u;
-    if (!WarTurnHandler::pick_staging_city(st, seat, enemy, &sx, &sy)) {
+    bool got_xy = WarTurnHandlerHelper::pick_staging_city(st, seat, enemy, &sx, &sy);
+    if (!got_xy && st.m_player_states != nullptr && seat < st.m_player_n) {
+        const u16 mci = st.m_player_states[seat].m_muster_city;
+        if (mci != U16_KEY_NULL) {
+            const City* mc = st.m_cities.get_city(mci);
+            if (mc != nullptr && mc->get_owner() == seat) {
+                sx = mc->get_x();
+                sy = mc->get_y();
+                got_xy = true;
+            }
+        }
+        if (!got_xy) {
+            const u16 cn = st.m_cities.get_city_count();
+            for (u16 i = 0; i < cn; ++i) {
+                const City* c = st.m_cities.get_city(i);
+                if (c == nullptr || c->get_owner() != seat) {
+                    continue;
+                }
+                sx = c->get_x();
+                sy = c->get_y();
+                got_xy = true;
+                break;
+            }
+        }
+    }
+    if (!got_xy) {
         g_fronts[seat][fi].m_city = BorderTurnHandler::k_front_idle;
         g_fronts[seat][fi].m_pl = U16_KEY_NULL;
         return false;
     }
-    const u16 ci = city_at_xy(st, seat, sx, sy);
+    const u16 ci = WarTurnHandlerHelper::city_at_xy(st, seat, sx, sy);
     if (ci == U16_KEY_NULL) {
         g_fronts[seat][fi].m_city = BorderTurnHandler::k_front_idle;
         g_fronts[seat][fi].m_pl = U16_KEY_NULL;
@@ -1955,6 +1660,7 @@ static bool front_ensure (GameState& st, u16 seat, u16 enemy, u16* out_fi) {
     *out_fi = fi;
     return true;
 }
+
 
 static bool front_staging_xy (const GameState& st, u16 seat, u16 fi, u16* ox, u16* oy) {
     if (ox == nullptr || oy == nullptr || seat >= WarTurnHandler::k_seat_cap || fi >= WarTurnHandler::k_front_use) {
@@ -2139,19 +1845,25 @@ static void war_finish (GameState& st, u16 seat, WarSlot* s, bool no_tgts) {
             for (u16 i = 0; i < WarTurnHandler::k_grp_use; ++i) {
                 const WarArmy* a = s->m_camp->army(i);
                 if (a != nullptr && a->m_hd != U16_KEY_NULL) {
-                    stand_clear_front(st, seat, a->m_front);
+                    ArmyGroupManager::stand_clear_front(st, seat, a->m_front);
                     front_clear(seat, a->m_front);
                 }
             }
             s->m_camp->clr_army_flags();
         }
-        stand_clear_front(st, seat, s->m_front_i);
+        ArmyGroupManager::stand_clear_front(st, seat, s->m_front_i);
         front_clear(seat, s->m_front_i);
     } else {
-        stand_save(seat, s->m_camp);
+        ArmyGroupManager::stand_save(seat, (s->m_camp != nullptr) ? &s->m_camp->armies() : nullptr);
     }
+    if (s->m_camp != nullptr) {
+        ArmyGroupManager::dep_clr_tile_seat(st, seat, s->m_camp->staging_x(), s->m_camp->staging_y());
+        ArmyGroupManager::dep_clr_tile_seat(st, seat, s->m_camp->target_x(), s->m_camp->target_y());
+    }
+    ArmyGroupManager::dep_release_seat(st, seat);
     war_slot_reset(s);
 }
+
 
 static void war_peace_mock (GameState& st, u16 seat, WarSlot* s, u16 tx, u16 ty) {
     LOG_WAR_PEACE_MOCK::LOG(SC_U32(seat), SC_U32(tx), SC_U32(ty), SC_U32(st.m_current_turn));
@@ -2215,9 +1927,6 @@ static bool war_try_mocks (GameState& st, u16 seat, WarSlot* s, WarTurnHandler& 
             return false;
         }
     }
-    if (camp.prep_mocks(*s->m_mock)) {
-        return true;
-    }
     u16 tx = camp.target_x();
     u16 ty = camp.target_y();
     if (camp.flag_i() != U16_KEY_NULL) {
@@ -2227,6 +1936,41 @@ static bool war_try_mocks (GameState& st, u16 seat, WarSlot* s, WarTurnHandler& 
             ty = fl->m_ty;
         }
     }
+    {
+        const u16 army_n0 = s->m_mock->army_n();
+        const u16 barrage_n0 = s->m_mock->barrage_n(st);
+        u32 size_sum = 0u;
+        for (u16 i = 0; i < WarTurnHandler::k_grp_use; ++i) {
+            const u16 hd = camp.atk_hd(i);
+            if (hd == U16_KEY_NULL) {
+                continue;
+            }
+            UnitAddKey cur = UnitAddKey::from_raw(hd);
+            while (cur.is_valid()) {
+                const UnitAddStruct* u = st.m_units.get_unit_add(cur);
+                if (u == nullptr) {
+                    break;
+                }
+                size_sum += static_cast<u32>(u->m_unit_size);
+                if (u->m_next_unit_in_group == U16_KEY_NULL) {
+                    break;
+                }
+                cur = UnitAddKey::from_raw(u->m_next_unit_in_group);
+            }
+        }
+        LOG_WAR_MOCK_PREP::LOG(
+            SC_U32(seat), SC_U32(s->m_enemy), SC_U32(tx), SC_U32(ty), SC_U32(st.m_current_turn),
+            SC_U32(army_n0), SC_U32(barrage_n0), SC_U32(size_sum));
+    }
+    if (camp.prep_mocks(*s->m_mock)) {
+        LOG_WAR_MOCK_PREP_RSLT::LOG(
+            SC_U32(seat), SC_U32(s->m_enemy), SC_U32(st.m_current_turn), 1u,
+            SC_U32(s->m_mock->army_n()), SC_U32(s->m_mock->barrage_n(st)));
+        return true;
+    }
+    LOG_WAR_MOCK_PREP_RSLT::LOG(
+        SC_U32(seat), SC_U32(s->m_enemy), SC_U32(st.m_current_turn), 0u,
+        SC_U32(s->m_mock->army_n()), SC_U32(s->m_mock->barrage_n(st)));
     const u16 army_n = s->m_mock->army_n();
     const u16 barrage_n = s->m_mock->barrage_n(st);
     if (!war_begin_buildup(st, seat, s, tx, ty, army_n, barrage_n)) {
@@ -2242,20 +1986,20 @@ bool WarTurnHandler::prep_mocks (MockMusterSiege& mock) {
     }
     static const u16 k_min_barrage = 10u;
     if (mock.barrage_n(m_st) > k_min_barrage) {
-        if (m_flag_i == U16_KEY_NULL) {
+        if (m_armies.flag_i() == U16_KEY_NULL) {
             return has_armies();
         }
-        return m_flag_i < k_atk_cap && m_atk[m_flag_i].m_hd != U16_KEY_NULL;
+        return m_armies.flag_i() < k_atk_cap && m_armies.at(m_armies.flag_i()).m_hd != U16_KEY_NULL;
     }
-    bool flag_ok = (m_flag_i == U16_KEY_NULL);
+    bool flag_ok = (m_armies.flag_i() == U16_KEY_NULL);
     const u16 enemy = static_cast<u16>(m_enemy);
     for (u16 i = 0; i < grp_use_n(); ++i) {
-        if (m_atk[i].m_hd == U16_KEY_NULL) {
+        if (m_armies.at(i).m_hd == U16_KEY_NULL) {
             continue;
         }
         MockSiegeRslt r = {};
-        if (mock.siege(m_st, m_atk[i].m_tx, m_atk[i].m_ty, &r) && r.m_taken) {
-            if (i == m_flag_i) {
+        if (mock.siege(m_st, m_armies.at(i).m_tx, m_armies.at(i).m_ty, &r) && r.m_taken) {
+            if (i == m_armies.flag_i()) {
                 flag_ok = true;
             }
             continue;
@@ -2271,7 +2015,7 @@ bool WarTurnHandler::prep_mocks (MockMusterSiege& mock) {
             r = {};
             if (mock.siege(m_st, tx, ty, &r) && r.m_taken) {
                 got = true;
-                if (i == m_flag_i) {
+                if (i == m_armies.flag_i()) {
                     flag_ok = true;
                 }
                 break;
@@ -2280,7 +2024,7 @@ bool WarTurnHandler::prep_mocks (MockMusterSiege& mock) {
         if (got) {
             continue;
         }
-        if (i == m_flag_i) {
+        if (i == m_armies.flag_i()) {
             continue;
         }
         (void)rejoin_flag(i);
@@ -2320,7 +2064,36 @@ static bool war_start_camp (GameState& st, u16 seat, u16 enemy, WarSlot* s) {
         delete camp;
         return false;
     }
-    const u16 stood = stand_load(*camp, seat);
+    u16 stood = ArmyGroupManager::stand_load(camp->armies(), seat);
+    if (stood == 0u) {
+        UnitAddKey hd = UnitAddKey::None();
+        if (UnitGroupManagement::form_one_tile_army(st, sx, sy, seat, &hd) && hd.is_valid()
+            && camp->bind_standing(0u, hd.value(), fi)) {
+            stood = 1u;
+            camp->armies().dep_note_army(hd.value());
+        } else {
+            u16 cx = 0u;
+            u16 cy = 0u;
+            if (st.m_player_states != nullptr && seat < st.m_player_n) {
+                const u16 mci = st.m_player_states[seat].m_muster_city;
+                if (mci != U16_KEY_NULL) {
+                    const City* mc = st.m_cities.get_city(mci);
+                    if (mc != nullptr && mc->get_owner() == seat) {
+                        cx = mc->get_x();
+                        cy = mc->get_y();
+                    }
+                }
+            }
+            if (cx != 0u || cy != 0u) {
+                hd = UnitAddKey::None();
+                if (UnitGroupManagement::form_one_tile_army(st, cx, cy, seat, &hd) && hd.is_valid()
+                    && camp->bind_standing(0u, hd.value(), fi)) {
+                    stood = 1u;
+                    camp->armies().dep_note_army(hd.value());
+                }
+            }
+        }
+    }
     WarPhase phase = WarPhase::Muster;
     if (stood > 0u) {
         phase = WarPhase::Reassemble;
@@ -2342,12 +2115,32 @@ static bool war_start_camp (GameState& st, u16 seat, u16 enemy, WarSlot* s) {
         }
     }
     MockMusterSiege* mock = new MockMusterSiege();
-    if (mock == nullptr || !mock->collect(st, seat)) {
+    bool mock_ok = false;
+    if (mock != nullptr && stood > 0u) {
+        UnitAddKey heads[WarTurnHandler::k_grp_use];
+        u16 hn = 0u;
+        for (u16 i = 0; i < WarTurnHandler::k_grp_use; ++i) {
+            const u16 raw = camp->atk_hd(i);
+            if (raw == U16_KEY_NULL) {
+                continue;
+            }
+            heads[hn++] = UnitAddKey::from_raw(raw);
+        }
+        mock_ok = (hn > 0u) && mock->collect_grps(st, seat, heads, hn);
+    } else if (mock != nullptr) {
+        mock_ok = mock->collect(st, seat);
+    }
+    if (!mock_ok) {
         LOG_WAR_START_CAMP_FAIL::LOG(SC_U32(seat), SC_U32(enemy), SC_U32(st.m_current_turn), 5u);
+        if (camp != nullptr) {
+            camp->clr_army_flags();
+            camp->clr_campaign();
+        }
         delete mock;
         delete camp;
         return false;
     }
+
     s->m_camp = camp;
     s->m_mock = mock;
     s->m_enemy = enemy;
@@ -2358,33 +2151,6 @@ static bool war_start_camp (GameState& st, u16 seat, u16 enemy, WarSlot* s) {
     camp->muster_units(&unit_n, &size_sum);
     LOG_WAR_MUSTER::LOG(SC_U32(seat), SC_U32(enemy), SC_U32(sx), SC_U32(sy), SC_U32(unit_n), SC_U32(size_sum), SC_U32(camp->muster_n()), SC_U32(st.m_current_turn));
     return true;
-}
-
-static u16 gen_lim (GameState& st, u16 seat) {
-    u16 lim = static_cast<u16>(GENERAL_SLOTS);
-    if (st.m_statics == nullptr || st.m_player_states == nullptr || seat >= st.m_player_n) {
-        return lim;
-    }
-    const PlayerState& ps = st.m_player_states[seat];
-    EffectCtx ctx = {};
-    ctx.m_owner = seat;
-    ctx.m_city_idx = U16_KEY_NULL;
-    ctx.m_tech = ps.m_techs_researched;
-    ctx.m_wonder_city = st.m_wonder_city;
-    ctx.m_wonder_n = st.m_wonder_count;
-    ctx.m_small_wonder_city = ps.m_small_wonder_city;
-    ctx.m_small_wonder_n = st.m_small_wonder_count;
-    effect_ctx_bind_civ_traits(ctx, *st.m_statics, ps.m_civ_index);
-    const DynBoosterRegister& reg = st.m_statics->dyn_booster();
-    u16 n = 0u;
-    n = apply_booster_u16(n, reg.determine(ItemEffectBoosterType::ARMY_GENERAL_LIMIT, ItemEffectsScope::LOCAL, ctx));
-    n = apply_booster_u16(n, reg.determine(ItemEffectBoosterType::ARMY_GENERAL_LIMIT, ItemEffectsScope::CITY, ctx));
-    n = apply_booster_u16(n, reg.determine(ItemEffectBoosterType::ARMY_GENERAL_LIMIT, ItemEffectsScope::CIV, ctx));
-    n = apply_booster_u16(n, reg.determine(ItemEffectBoosterType::ARMY_GENERAL_LIMIT, ItemEffectsScope::GLOBAL, ctx));
-    if (n > 0u && n < lim) {
-        lim = n;
-    }
-    return lim;
 }
 
 static void bind_generals (GameState& st, u16 seat, WarSlot* s) {
@@ -2399,7 +2165,7 @@ static void bind_generals (GameState& st, u16 seat, WarSlot* s) {
         return;
     }
     WarTurnHandler& camp = *s->m_camp;
-    const u16 lim = gen_lim(st, seat);
+    const u16 lim = WarTurnHandlerHelper::gen_lim(st, seat);
     u16 slot = 0u;
     for (u16 i = 0; i < WarTurnHandler::k_grp_use && slot < lim; ++i) {
         const u16 hd = camp.atk_hd(i);
@@ -2411,9 +2177,81 @@ static void bind_generals (GameState& st, u16 seat, WarSlot* s) {
     }
 }
 
+static void push_front_sync (GameState& st, u16 seat, WarSlot* s) {
+    if (s == nullptr || s->m_camp == nullptr) {
+        return;
+    }
+    EmpireMuster* emp = EmpireMuster::at(seat);
+    if (emp == nullptr) {
+        return;
+    }
+    WarTurnHandler& camp = *s->m_camp;
+    camp.armies().dep_sync_rf();
+    const u16 fi = camp.flag_i();
+    if (fi == U16_KEY_NULL) {
+        return;
+    }
+    WarArmy* fl = camp.army(fi);
+    if (fl == nullptr || fl->m_hd == U16_KEY_NULL) {
+        return;
+    }
+    const u16 ah = emp->disp().army();
+    if (ah != U16_KEY_NULL && ah != fl->m_hd) {
+        const UnitAddStruct* u = st.m_units.get_unit_add(UnitAddKey::from_raw(ah));
+        if (u != nullptr && u->m_player_idx == seat && u->m_x != U16_KEY_NULL) {
+            fl->m_hd = ah;
+        }
+    }
+    emp->disp().set_army(fl->m_hd);
+    camp.armies().dep_note_army(fl->m_hd);
+    const UnitAddStruct* fu = st.m_units.get_unit_add(UnitAddKey::from_raw(fl->m_hd));
+    if (fu == nullptr || fu->m_x == U16_KEY_NULL) {
+        return;
+    }
+    (void)emp->set_front_dest(fu->m_x, fu->m_y);
+}
+
 static void war_stop (GameState& st, u16 seat, WarSlot* s, bool no_tgts) {
     PROF_TH_WAR_ENTER(__func__);
     war_finish(st, seat, s, no_tgts);
+}
+
+static void war_do_form (GameState& st, u16 seat, WarSlot* s) {
+    PROF_TH_WAR_ENTER(__func__);
+    if (s == nullptr || s->m_camp == nullptr) {
+        return;
+    }
+    WarTurnHandler& camp = *s->m_camp;
+    s->m_phase = WarPhase::Form;
+    if (!camp.form_army()) {
+        LOG_WAR_FORM_ARMY_FAIL::LOG(SC_U32(seat), SC_U32(s->m_enemy), SC_U32(st.m_current_turn));
+        war_stop(st, seat, s, false);
+        return;
+    }
+    for (u16 i = 0; i < WarTurnHandler::k_grp_use; ++i) {
+        WarArmy* slot = camp.army(i);
+        if (slot == nullptr || slot->m_hd == U16_KEY_NULL) {
+            continue;
+        }
+        slot->m_front = s->m_front_i;
+        (void)ArmyUpgradeMng::upgrade_all(st, seat, slot->m_hd, camp.staging_x(), camp.staging_y());
+    }
+    camp.armies().dep_sync_from_slots();
+    u16 tx = 0u;
+    u16 ty = 0u;
+    if (!camp.set_target_city(s->m_enemy, &tx, &ty)) {
+        war_stop(st, seat, s, true);
+        return;
+    }
+    camp.armies().dep_note_xy(tx, ty);
+    if (camp.enemy() != U8_KEY_NULL) {
+        s->m_enemy = camp.enemy();
+    }
+    if (!war_try_mocks(st, seat, s, camp)) {
+        return;
+    }
+    s->m_phase = WarPhase::Army;
+    push_front_sync(st, seat, s);
 }
 
 static void war_advance (GameState& st, u16 seat, WarSlot* s) {
@@ -2444,44 +2282,18 @@ static void war_advance (GameState& st, u16 seat, WarSlot* s) {
             break;
         }
         s->m_phase = WarPhase::Army;
+        push_front_sync(st, seat, s);
         break;
     }
     case WarPhase::Muster:
         if (!camp.walk_muster()) {
             prep_eval_muster_grps(camp);
             (void)camp.flatten_muster();
-            s->m_phase = WarPhase::Form;
+            war_do_form(st, seat, s);
         }
         break;
     case WarPhase::Form:
-        if (!camp.form_army()) {
-            LOG_WAR_FORM_ARMY_FAIL::LOG(SC_U32(seat), SC_U32(s->m_enemy), SC_U32(st.m_current_turn));
-            war_stop(st, seat, s, false);
-            break;
-        }
-        for (u16 i = 0; i < WarTurnHandler::k_grp_use; ++i) {
-            WarArmy* slot = camp.army(i);
-            if (slot == nullptr || slot->m_hd == U16_KEY_NULL) {
-                continue;
-            }
-            slot->m_front = s->m_front_i;
-            (void)ArmyUpgradeMng::upgrade_all(st, seat, slot->m_hd, camp.staging_x(), camp.staging_y());
-        }
-        {
-            u16 tx = 0u;
-            u16 ty = 0u;
-            if (!camp.set_target_city(s->m_enemy, &tx, &ty)) {
-                war_stop(st, seat, s, true);
-                break;
-            }
-            if (camp.enemy() != U8_KEY_NULL) {
-                s->m_enemy = camp.enemy();
-            }
-            if (!war_try_mocks(st, seat, s, camp)) {
-                break;
-            }
-        }
-        s->m_phase = WarPhase::Army;
+        war_do_form(st, seat, s);
         break;
     case WarPhase::BuildUp: {
         if (camp.walk_muster()) {
@@ -2508,6 +2320,8 @@ static void war_advance (GameState& st, u16 seat, WarSlot* s) {
         break;
     }
     case WarPhase::Army: {
+        push_front_sync(st, seat, s);
+        camp.armies().dep_sync_from_slots();
         (void)camp.tick_reinforce(g_fronts[seat], WarTurnHandler::k_front_use);
         bool busy = false;
         bool need = false;
@@ -2517,6 +2331,19 @@ static void war_advance (GameState& st, u16 seat, WarSlot* s) {
             if (slot == nullptr || slot->m_hd == U16_KEY_NULL) {
                 continue;
             }
+            camp.armies().dep_note_xy(slot->m_tx, slot->m_ty);
+            if (slot->m_split != U16_KEY_NULL) {
+                camp.armies().dep_note_split(slot->m_split);
+            }
+            const UnitAddStruct* hu = st.m_units.get_unit_add(UnitAddKey::from_raw(slot->m_hd));
+            if (hu == nullptr || hu->m_x == U16_KEY_NULL || hu->m_health == 0u) {
+                camp.armies().dep_del_army(slot->m_hd);
+                slot->m_hd = U16_KEY_NULL;
+                camp.drop_army(i);
+                continue;
+            }
+            camp.armies().dep_note_army(slot->m_hd);
+            camp.armies().dep_note_army_xy(hu->m_x, hu->m_y);
             ++live;
             if (slot->m_phase == ArmyPhase::Idle) {
                 need = true;
@@ -2531,8 +2358,18 @@ static void war_advance (GameState& st, u16 seat, WarSlot* s) {
                 need = true;
                 continue;
             }
-            UnitMovementMng::set_grp_campaign(st, UnitAddKey::from_raw(slot->m_hd), 0u);
-            UnitMovementMng::set_grp_army(st, UnitAddKey::from_raw(slot->m_hd), 0u);
+            hu = st.m_units.get_unit_add(UnitAddKey::from_raw(slot->m_hd));
+            if (hu == nullptr || hu->m_x == U16_KEY_NULL || hu->m_health == 0u) {
+                camp.armies().dep_del_army(slot->m_hd);
+                slot->m_hd = U16_KEY_NULL;
+            } else {
+                camp.armies().dep_note_army(slot->m_hd);
+                camp.armies().dep_note_army_xy(hu->m_x, hu->m_y);
+            }
+            if (slot->m_split != U16_KEY_NULL) {
+                camp.armies().dep_note_split(slot->m_split);
+            }
+            camp.armies().dep_note_xy(slot->m_tx, slot->m_ty);
             camp.drop_army(i);
             --live;
         }
@@ -2544,6 +2381,12 @@ static void war_advance (GameState& st, u16 seat, WarSlot* s) {
             break;
         }
         if (live == 0u) {
+            if (camp.armies().try_rebind(s->m_front_i, camp.staging_x(), camp.staging_y(), camp.target_x(), camp.target_y())) {
+                s->m_phase = WarPhase::Retarget;
+                break;
+            }
+            ArmyGroupManager::dep_clr_tile_seat(st, seat, camp.staging_x(), camp.staging_y());
+            ArmyGroupManager::dep_release_seat(st, seat);
             war_stop(st, seat, s, false);
         }
         break;
@@ -2581,7 +2424,7 @@ bool WarTurnHandler::begin (GameState& state) {
     g_war_st = &state;
     g_war_n = state.m_player_n;
     fronts_idle_all(g_war_n);
-    stand_idle_all(g_war_n);
+    ArmyGroupManager::seat_idle_all(g_war_n);
     for (u16 i = 0u; i < g_war_n; ++i) {
         g_war[i].m_camp = nullptr;
         g_war[i].m_mock = nullptr;
@@ -2604,7 +2447,7 @@ void WarTurnHandler::clear () {
         war_slot_reset(&g_war[i]);
     }
     fronts_idle_all(g_war_n);
-    stand_idle_all(g_war_n);
+    ArmyGroupManager::seat_idle_all(g_war_n);
     g_war_st = nullptr;
     g_war_n = 0u;
     EmpireMuster::clear();

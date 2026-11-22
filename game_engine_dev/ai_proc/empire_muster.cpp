@@ -11,6 +11,7 @@
 #include "runtime_statics.h"
 #include "unit_add_struct.h"
 #include "unit_add_vector.h"
+#include "unit_group_management.h"
 #include "unit_movement_mng.h"
 #include "unit_static_data.h"
 #include "unit_static_key.h"
@@ -197,7 +198,7 @@ bool EmpireMuster::peel_cap (UnitAddKey* out_hd) {
         return false;
     }
     UnitAddKey head = UnitAddKey::None();
-    if (!UnitMovementMng::muster_leave_one_defense(*m_st, c->get_x(), c->get_y(), m_seat, &head)) {
+    if (!UnitGroupManagement::muster_peel_to_front(*m_st, c->get_x(), c->get_y(), m_seat, &head)) {
         return false;
     }
     if (!head.is_valid()) {

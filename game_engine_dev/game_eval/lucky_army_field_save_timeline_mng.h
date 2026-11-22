@@ -14,8 +14,8 @@ class RuntimeStatics;
 //=> - LuckyArmyFieldSaveTimelineMng -
 //================================================================================================================================
 //
-//  Per lucky seat / save: land-army empire totals (+ canBarrage), and the m_in_army/m_in_campaign
-//  subset (+ canBarrage). Counts group tails (null tile xy) so formed groups are not undercounted.
+//  Per lucky seat / save: land-army empire totals (+ canBarrage), the m_in_army/m_in_campaign
+//  subset (+ canBarrage), and units on the muster/capital tile (+ canBarrage). Counts group tails.
 //
 //================================================================================================================================
 
@@ -37,6 +37,8 @@ public:
     u32 tot_arty_n (u16 li, u16 si) const;
     u32 field_n (u16 li, u16 si) const;
     u32 field_arty_n (u16 li, u16 si) const;
+    u32 cap_n (u16 li, u16 si) const;
+    u32 cap_arty_n (u16 li, u16 si) const;
 
 private:
     LuckyArmyFieldSaveTimelineMng (const LuckyArmyFieldSaveTimelineMng&) = delete;
@@ -48,6 +50,8 @@ private:
     u32* m_tot_arty;
     u32* m_field;
     u32* m_field_arty;
+    u32* m_cap;
+    u32* m_cap_arty;
     u16 m_lucky_n;
     u16 m_player_n;
     u16 m_save_n;

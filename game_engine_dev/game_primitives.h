@@ -22,9 +22,17 @@ typedef int8_t i8;
 typedef float f32;
 typedef double f64;
 
+#define U32_KEY_NULL 0xFFFFFFFFu
 #define U16_KEY_NULL 0xFFFF
 #define U16_KEY_INVALID 0xFFFF - 1
 #define U8_KEY_NULL 0xFF
+
+// GameLoop::step path: 0 = full entity loops; 1 = cities entity + settler/worker events only.
+#ifndef GAME_LOOP_USE_EVENT_SCHED
+#define GAME_LOOP_USE_EVENT_SCHED 1 
+#endif
+
+
 
 #define SC_U8(x) static_cast<u8>(x)
 #define SC_U16(x) static_cast<u16>(x)

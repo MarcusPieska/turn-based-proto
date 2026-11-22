@@ -20,6 +20,7 @@
 #include "tile_entry_resolver.h"
 #include "unit_add_struct.h"
 #include "unit_add_vector.h"
+#include "unit_group_management.h"
 #include "unit_movement_mng.h"
 #include "unit_static_data.h"
 #include "unit_static_key.h"
@@ -29,6 +30,8 @@
 //================================================================================================================================
 
 static const u16 k_mpull_arr_front = 4u;
+static const u16 k_mpull_arr_merge = 6u;
+static const u16 k_mpull_arr_repath = 7u;
 
 static bool pack_acc (
     SectorPathGradients* spg,
@@ -124,6 +127,7 @@ MusterDispatch::MusterDispatch () :
     m_feed(nullptr),
     m_feed_i(U16_KEY_NULL),
     m_hd(U16_KEY_NULL),
+    m_army(U16_KEY_NULL),
     m_dx(0u),
     m_dy(0u),
     m_front(0u),
@@ -137,6 +141,7 @@ MusterDispatch::~MusterDispatch () {
 void MusterDispatch::clr () {
     drop();
     m_hd = U16_KEY_NULL;
+    m_army = U16_KEY_NULL;
     m_dx = 0u;
     m_dy = 0u;
     m_front = 0u;
@@ -159,19 +164,14 @@ bool MusterDispatch::ok () const {
     return m_ok;
 }
 
-bool MusterDispatch::set_dest (GameState& st, u16 seat, u16 dx, u16 dy) {
+bool MusterDispatch::pack_path (GameState& st, u16 seat, u16 sx, u16 sy, u16 dx, u16 dy) {
     drop();
-    u16 cx = 0u;
-    u16 cy = 0u;
-    if (!cap_xy(st, seat, &cx, &cy)) {
-        return false;
-    }
     u16 slot = U16_KEY_NULL;
     SectorPathGradients* spg = SectorPathGradients::pool_acq(&slot);
     if (spg == nullptr || slot == U16_KEY_NULL) {
         return false;
     }
-    if (!pack_fallbacks(spg, slot, st, seat, cx, cy, dx, dy)) {
+    if (!pack_fallbacks(spg, slot, st, seat, sx, sy, dx, dy)) {
         spg->release(slot);
         return false;
     }
@@ -181,6 +181,26 @@ bool MusterDispatch::set_dest (GameState& st, u16 seat, u16 dx, u16 dy) {
     m_dy = dy;
     m_ok = true;
     return true;
+}
+
+bool MusterDispatch::set_dest (GameState& st, u16 seat, u16 dx, u16 dy) {
+    if (busy()) {
+        return true;
+    }
+    u16 cx = 0u;
+    u16 cy = 0u;
+    if (!cap_xy(st, seat, &cx, &cy)) {
+        return false;
+    }
+    return pack_path(st, seat, cx, cy, dx, dy);
+}
+
+void MusterDispatch::set_army (u16 hd) {
+    m_army = hd;
+}
+
+u16 MusterDispatch::army () const {
+    return m_army;
 }
 
 bool MusterDispatch::take_hd (UnitAddKey hd) {
@@ -204,6 +224,76 @@ SectorPathGradients::StepRes MusterDispatch::peek (GameState& st, u16 x, u16 y) 
     return m_feed->peek(m_feed_i, st, x, y);
 }
 
+bool MusterDispatch::on_arr (GameState& st, u16 seat) {
+    const UnitAddKey peel = UnitAddKey::from_raw(m_hd);
+    UnitAddStruct* pu = st.m_units.get_unit_add(peel);
+    if (pu == nullptr || pu->m_x == U16_KEY_NULL) {
+        m_hd = U16_KEY_NULL;
+        drop();
+        return false;
+    }
+    const u16 px = pu->m_x;
+    const u16 py = pu->m_y;
+    UnitMovementMng::set_grp_army(st, peel, 1u);
+    UnitMovementMng::set_grp_campaign(st, peel, 1u);
+    UnitAddStruct* au = nullptr;
+    if (m_army != U16_KEY_NULL) {
+        au = st.m_units.get_unit_add(UnitAddKey::from_raw(m_army));
+        if (au == nullptr || au->m_x == U16_KEY_NULL || au->m_player_idx != seat) {
+            au = nullptr;
+        }
+    }
+    if (au != nullptr && au->m_x == px && au->m_y == py) {
+        UnitAddKey one = UnitAddKey::None();
+        if (!UnitGroupManagement::form_one_tile_army(st, px, py, seat, &one) || !one.is_valid()) {
+            UnitAddKey heads[2];
+            heads[0] = UnitAddKey::from_raw(m_army);
+            heads[1] = peel;
+            if (m_army != m_hd
+                && UnitMovementMng::flatten_groups(st, heads, 2u, &one) && one.is_valid()) {
+                UnitMovementMng::set_grp_army(st, one, 1u);
+                UnitMovementMng::set_grp_campaign(st, one, 1u);
+            } else {
+                one = peel;
+            }
+        }
+        m_army = one.value();
+        m_hd = U16_KEY_NULL;
+        drop();
+        LOG_WAR_MUSTER_PULL::LOG(
+            SC_U32(seat), SC_U32(px), SC_U32(py), k_mpull_arr_merge, SC_U32(st.m_current_turn));
+        return false;
+    }
+    if (au != nullptr) {
+        const u16 ax = au->m_x;
+        const u16 ay = au->m_y;
+        LOG_WAR_MUSTER_PULL::LOG(
+            SC_U32(seat), SC_U32(ax), SC_U32(ay), k_mpull_arr_repath, SC_U32(st.m_current_turn));
+        if (!pack_path(st, seat, px, py, ax, ay)) {
+            UnitAddKey one = UnitAddKey::None();
+            if (UnitGroupManagement::form_one_tile_army(st, px, py, seat, &one) && one.is_valid()) {
+                m_army = one.value();
+            } else {
+                m_army = m_hd;
+            }
+            m_hd = U16_KEY_NULL;
+            return false;
+        }
+        return true;
+    }
+    UnitAddKey one = UnitAddKey::None();
+    if (UnitGroupManagement::form_one_tile_army(st, px, py, seat, &one) && one.is_valid()) {
+        m_army = one.value();
+    } else {
+        m_army = m_hd;
+    }
+    LOG_WAR_MUSTER_PULL::LOG(
+        SC_U32(seat), SC_U32(px), SC_U32(py), k_mpull_arr_front, SC_U32(st.m_current_turn));
+    m_hd = U16_KEY_NULL;
+    drop();
+    return false;
+}
+
 bool MusterDispatch::walk_tick (GameState& st, u16 seat) {
     if (!m_ok || m_feed == nullptr || m_feed_i == U16_KEY_NULL || m_hd == U16_KEY_NULL) {
         drop();
@@ -219,10 +309,7 @@ bool MusterDispatch::walk_tick (GameState& st, u16 seat) {
         return false;
     }
     if (u->m_x == m_dx && u->m_y == m_dy) {
-        LOG_WAR_MUSTER_PULL::LOG(
-            SC_U32(seat), SC_U32(m_dx), SC_U32(m_dy), k_mpull_arr_front, SC_U32(st.m_current_turn));
-        drop();
-        return false;
+        return on_arr(st, seat);
     }
     for (;;) {
         u = st.m_units.get_unit_add(key);
@@ -279,6 +366,10 @@ bool MusterDispatch::walk_tick (GameState& st, u16 seat) {
             SC_U32(ux), SC_U32(uy), SC_U32(step.nx), SC_U32(step.ny),
             SC_U32(st.m_current_turn));
         break;
+    }
+    u = st.m_units.get_unit_add(key);
+    if (u != nullptr && u->m_x == m_dx && u->m_y == m_dy) {
+        return on_arr(st, seat);
     }
     return true;
 }

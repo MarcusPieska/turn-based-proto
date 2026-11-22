@@ -15,7 +15,9 @@ class GameState;
 //================================================================================================================================
 //
 //  Group selection policy: muster takes all non-tail units on the tile; campaign leave-five.
+//  muster_peel_to_front: balance vs front roles, then up to 100 best attack + 100 best defense.
 //  campaign_form_land_army is the single-pass leave-five + land-army form used by war form_army.
+//  form_one_tile_army rebinds same-tile campaign/army units into one head (capital→front / fail recover).
 //  partition_land_armies_by_arty round-robins each unit_type into arty-sized armies; role NONE is one trailing group.
 //
 //================================================================================================================================
@@ -44,8 +46,10 @@ public:
         u16* out_n);
 
     static bool muster_leave_one_defense (GameState& s, u16 x, u16 y, u16 player_idx, UnitAddKey* out_head);
+    static bool muster_peel_to_front (GameState& s, u16 x, u16 y, u16 player_idx, UnitAddKey* out_head);
     static bool campaign_leave_five_defense (GameState& s, u16 x, u16 y, u16 player_idx, UnitAddKey* out_head);
     static bool campaign_form_land_army (GameState& s, u16 x, u16 y, u16 player_idx, UnitAddKey* out_head);
+    static bool form_one_tile_army (GameState& s, u16 x, u16 y, u16 player_idx, UnitAddKey* out_head);
     static bool partition_land_armies_by_arty (GameState& s, UnitAddKey head, UnitAddKey* out_heads, u16 cap, u16* out_n);
 };
 

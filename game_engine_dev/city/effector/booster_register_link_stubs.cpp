@@ -71,6 +71,11 @@ bool UnitGroupManagement::muster_leave_one_defense (
     return false;
 }
 
+bool UnitGroupManagement::muster_peel_to_front (
+    GameState&, u16, u16, u16, UnitAddKey*) {
+    return false;
+}
+
 bool UnitGroupManagement::campaign_leave_five_defense (
     GameState&, u16, u16, u16, UnitAddKey*) {
     return false;
