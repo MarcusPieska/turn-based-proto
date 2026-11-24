@@ -16,7 +16,7 @@ class GameState;
 //  Per-turn match stepper. begin binds state, opens the runtime trace, inits whiteboards and SettlerTurnHandler,
 //  arms settling targets, ResearchTurnHandler::begin for first tech targets, and claims starting city borders;
 //  end tears those down. GAME_LOOP_USE_EVENT_SCHED: city entity loop, research pulse, settler/worker
-//  events; war/resources/other unit handlers skipped. Settler/worker handlers are unchanged.
+//  events, WarEvents muster pulse + PathToMuster. Resource and non-war unit entity handlers skipped.
 //
 //================================================================================================================================
 

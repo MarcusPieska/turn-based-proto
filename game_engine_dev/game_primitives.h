@@ -27,7 +27,7 @@ typedef double f64;
 #define U16_KEY_INVALID 0xFFFF - 1
 #define U8_KEY_NULL 0xFF
 
-// GameLoop::step path: 0 = full entity loops; 1 = cities entity + settler/worker events only.
+// GameLoop::step path: 0 = full entity loops; 1 = cities + research + settler/worker/war events.
 #ifndef GAME_LOOP_USE_EVENT_SCHED
 #define GAME_LOOP_USE_EVENT_SCHED 1 
 #endif

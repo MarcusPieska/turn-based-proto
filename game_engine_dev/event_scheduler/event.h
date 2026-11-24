@@ -8,32 +8,50 @@
 #include "game_primitives.h"
 
 //================================================================================================================================
+//=> - Per-event payload layouts (defined in each event header) -
+//================================================================================================================================
+
+#include "ev_smoke.h"
+#include "settler_events.h"
+#include "worker_events.h"
+#include "events_war_mng/group_mp_refill.h"
+#include "events_war_mng/resolve_path_stall.h"
+#include "events_war_mng/circum_path_stall.h"
+#include "events_war_mng/path_walk_ev.h"
+#include "events_war_mng/path_to_muster.h"
+#include "events_war_mng/capital_to_front.h"
+#include "events_war_mng/fight_events.h"
+
+//================================================================================================================================
 //=> - Event -
 //================================================================================================================================
 //
-//  Fixed 16-byte scheduler node. m_next links the same-turn FIFO (or the free list when recycled).
-//  m_fn indexes EventScheduler's static function table. m_a + m_meta are handler-private payload;
-//  m_a often holds a side-bank index for larger event state.
+//  Meta-data slot: 16-byte union of per-fn Ev_* structs. Scheduler stores these in the meta array;
+//  next_index and function_index are parallel arrays, not part of this payload.
 //
 //================================================================================================================================
 
-struct Event { 
-    u32 m_next; // Next event on day list / free list; U32_KEY_NULL if none
-    u16 m_fn; // Function table index; U16_KEY_NULL if unset
-    u16 m_a; // Small meta / side-bank key
+struct Event {
     union {
-        u64 m_u64;
-        struct {
-            u32 m_lo;
-            u32 m_hi;
-        } m_u32x2;
-        struct {
-            u16 m_w0;
-            u16 m_w1;
-            u16 m_w2;
-            u16 m_w3;
-        } m_u16x4;
-    } m_meta; // Handler-interpreted payload
+        EvSmoke m_smoke; // event_scheduler_tester
+        EvSettler m_settler; // SettlerEvents
+        EvWorker m_worker; // WorkerEvents
+        EvGroupMpRefill m_mp_refill; // GroupMpRefill
+        EvResolvePathStall m_path_stall; // ResolvePathStall
+        EvCircumPathStall m_circum; // CircumPathStall
+        EvPathWalk m_path_walk; // PathWalkEv
+        EvPathToMuster m_path_muster; // PathToMuster
+        EvDepartFront m_depart_front; // DepartFront
+        EvPathToFront m_path_front; // PathToFront
+        EvMergeFront m_merge_front; // MergeFront
+        EvPickSector m_pick_sector; // PickSector
+        EvPickCity m_pick_city; // PickCity
+        EvDeclareWar m_declare_war; // DeclareWar
+        EvAssessSiege m_assess_siege; // AssessSiege
+        EvMarchArmy m_march_army; // MarchArmy
+        EvAssaultCity m_assault_city; // AssaultCity
+        EvReJoinCityOccupation m_rejoin_occ; // ReJoinCityOccupation
+    };
 };
 
 typedef void (*EventFn)(const Event& ev);

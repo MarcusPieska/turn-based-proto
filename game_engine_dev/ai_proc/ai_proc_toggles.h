@@ -13,7 +13,7 @@
 //
 //================================================================================================================================
 
-#define LUCKY_SEAT_INSTANT_COMBAT_WIN
+//#define LUCKY_SEAT_INSTANT_COMBAT_WIN
 //#define LUCKY_SEAT_COMBAT_BONUS 20
 
 #endif // AI_PROC_TOGGLES_H

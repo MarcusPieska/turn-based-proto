@@ -19,12 +19,10 @@ class GameState;
 //  One shared WalkP2P muster board for all seats. Tile ownership (GameTileSimple::m_civ_owner)
 //  clips each capital flood to own land and selects which seat owns a cell. Peripheral cities off
 //  the capital component do not receive a gradient. m_muster_city on PlayerState holds the muster
-//  city index (capital). flood(seat) refreshes one seat and dirties that seat's city reach flags;
-//  build() clears the board then floods the lucky seat for the current turn (LuckySeatTurn).
-//  walk_muster() follows the gradient downhill to that seat's muster city. city_reach() verify-walks
-//  when new_muster_flood is set. begin/handle/clear drive the ongoing capital feed from the game loop.
-//  Planned: flood_multi(seat, sx[], sy[], n) for EmpireMuster parallel muster points (multi-source
-//  Dial into the same board); refresh_seat() lets EmpireMuster::update_pathing own the re-flood when.
+//  city index (capital). flood(seat) refreshes one seat and dirties reach flags. build() clears the
+//  board then floods LuckySeatTurn::at (begin). pulse/handle use refresh_sched: one lucky seat per
+//  turn via LuckySeatTurn::at (turn % lucky_n), flood only — no board wipe so other seats keep their
+//  gradient. walk_muster downhill; city_reach on new_muster_flood. Planned: flood_multi.
 //
 //================================================================================================================================
 
@@ -36,6 +34,9 @@ public:
     static bool begin (GameState& st);
     static void clear ();
     static void handle (GameState& st);
+    static void pulse (GameState& st);
+    static bool step_feed (UnitAddKey key);
+    static bool at_muster (UnitAddKey key);
     static bool refresh_seat (u16 seat);
     static bool flood_multi (u16 seat, const u16* sx, const u16* sy, u16 n);
 
@@ -43,6 +44,7 @@ public:
     void clr ();
     bool set_caps ();
     bool build ();
+    bool refresh_sched ();
     bool flood (u16 seat);
     bool walk_muster (u16 x, u16 y) const;
     bool city_reach (u16 city_idx);

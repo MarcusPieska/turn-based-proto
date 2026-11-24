@@ -38,7 +38,7 @@ static void on_step (const Event& ev) {
     if (st == nullptr) {
         return;
     }
-    const u16 unit_idx = ev.m_a;
+    const u16 unit_idx = ev.m_settler.m_unit;
     UnitAddStruct* u = st->m_units.get_unit_add(UnitAddKey::from_raw(unit_idx));
     if (u == nullptr || u->m_x == U16_KEY_NULL || !unit_is_settler(*st, u)) {
         return;
@@ -79,7 +79,9 @@ void SettlerEvents::kick (GameState& state) {
         if (u == nullptr || u->m_x == U16_KEY_NULL || !unit_is_settler(state, u)) {
             continue;
         }
-        EventScheduler::schedule(0, FN_STEP, unit_idx, 0ull);
+        Event ev{};
+        ev.m_settler.m_unit = unit_idx;
+        EventScheduler::schedule(0, FN_STEP, ev);
     }
 }
 

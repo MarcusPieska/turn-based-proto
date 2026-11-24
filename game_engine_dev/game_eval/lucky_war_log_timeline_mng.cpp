@@ -5,6 +5,8 @@
 #include "lucky_war_log_timeline_mng.h"
 
 #include "eval_log.h"
+#include "log_dbg/log_fight_assault.h"
+#include "log_dbg/log_fight_declare.h"
 #include "log_dbg/log_war_army_cant_fight.h"
 #include "log_dbg/log_war_army_groups.h"
 #include "log_dbg/log_war_army_size.h"
@@ -96,6 +98,34 @@ bool LuckyWarLogTimelineMng::fill (const EvalLog& log) {
         unsigned a5 = 0;
         unsigned a6 = 0;
         unsigned a7 = 0;
+        unsigned a8 = 0;
+        unsigned a9 = 0;
+        if (LOG_FIGHT_DECLARE::PARSE(s, &a0, &a1, &a2, &a3, &a4, &a5)) {
+            u16 idx = 0;
+            if (!ensure(static_cast<u16>(a0), &idx)) {
+                continue;
+            }
+            const u16 turn = static_cast<u16>(a5);
+            note_turn(&m_max_turn, turn);
+            if (m_at_war[idx] == 0u) {
+                (void)m_tl[idx].add(turn, LuckyWarEv::Start, static_cast<u16>(a1), 0u);
+                m_at_war[idx] = 1u;
+            }
+            continue;
+        }
+        if (LOG_FIGHT_ASSAULT::PARSE(s, &a0, &a1, &a2, &a3, &a4, &a5, &a6, &a7, &a8, &a9)) {
+            if (a7 != 2u) {
+                continue;
+            }
+            u16 idx = 0;
+            if (!ensure(static_cast<u16>(a0), &idx)) {
+                continue;
+            }
+            const u16 turn = static_cast<u16>(a9);
+            note_turn(&m_max_turn, turn);
+            (void)m_tl[idx].add(turn, LuckyWarEv::AssaultFail, static_cast<u16>(a3), static_cast<u16>(a4));
+            continue;
+        }
         if (LOG_WAR_MUSTER::PARSE(s, &a0, &a1, &a2, &a3, &a4, &a5, &a6, &a7)) {
             u16 idx = 0;
             if (!ensure(static_cast<u16>(a0), &idx)) {

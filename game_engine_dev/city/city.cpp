@@ -54,6 +54,8 @@
 
 #include "city.h"
 
+void (*g_army_spawn_hook)(u16) = nullptr;
+
 //================================================================================================================================
 //=> - Statics -
 //================================================================================================================================
@@ -1202,6 +1204,9 @@ bool City::finish_if_ready (u16 city_idx) {
             m_misc.m_target_unit_size = 0;
             m_misc.m_unit_is_being_extended = 0;
             UnitMovementMng::finish_unit_spawn(unit_key, m_x, m_y, m_owner);
+            if (g_army_spawn_hook != nullptr) {
+                g_army_spawn_hook(unit_key.value());
+            }
             if (unit_is_worker(typ)) {
                 m_misc.m_city_has_worker = 1;
                 WorkerHelper::set_data(unit, city_idx);

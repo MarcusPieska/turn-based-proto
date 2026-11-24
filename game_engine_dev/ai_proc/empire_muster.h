@@ -49,12 +49,12 @@ public:
     u16 seat () const;
     u16 pt_n () const;
     u16 disp_n () const;
+    u16 count_cap () const;
 
 private:
     EmpireMuster (const EmpireMuster& o) = delete;
     EmpireMuster& operator= (const EmpireMuster& o) = delete;
 
-    u16 count_cap () const;
     bool peel_cap (UnitAddKey* out_hd);
 
     GameState* m_st; // Bound match state

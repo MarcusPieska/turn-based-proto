@@ -38,6 +38,7 @@ INC="-I.. \
      -I../adv_map_gen \
      -I../game \
      -I../event_scheduler \
+     -I../events_war_mng \
      -I../ai_pathing/walk_general \
      -I../ai_pathing/walk_cities \
      -I../ai_pathing/walk_target \
@@ -118,6 +119,17 @@ g++ $CXXFLAGS $INC -c ../event_scheduler/event_scheduler.cpp -o event_scheduler.
 g++ $CXXFLAGS $INC -c ../event_scheduler/event_scheduler_world.cpp -o event_scheduler_world.o
 g++ $CXXFLAGS $INC -c ../event_scheduler/settler_events.cpp -o settler_events.o
 g++ $CXXFLAGS $INC -c ../event_scheduler/worker_events.cpp -o worker_events.o
+g++ $CXXFLAGS $INC -c ../events_war_mng/muster_grad_ev.cpp -o muster_grad_ev.o
+g++ $CXXFLAGS $INC -c ../events_war_mng/front_pipe_ev.cpp -o front_pipe_ev.o
+g++ $CXXFLAGS $INC -c ../events_war_mng/group_mp_refill.cpp -o group_mp_refill.o
+g++ $CXXFLAGS $INC -c ../events_war_mng/resolve_path_stall.cpp -o resolve_path_stall.o
+g++ $CXXFLAGS $INC -c ../events_war_mng/circum_path_stall.cpp -o circum_path_stall.o
+g++ $CXXFLAGS $INC -c ../events_war_mng/path_walk_ev.cpp -o path_walk_ev.o
+g++ $CXXFLAGS $INC -c ../events_war_mng/path_to_muster.cpp -o path_to_muster.o
+g++ $CXXFLAGS $INC -c ../events_war_mng/capital_to_front.cpp -o capital_to_front.o
+g++ $CXXFLAGS $INC -c ../events_war_mng/fight_pipe_ev.cpp -o fight_pipe_ev.o
+g++ $CXXFLAGS $INC -c ../events_war_mng/fight_events.cpp -o fight_events.o
+g++ $CXXFLAGS $INC -c ../events_war_mng/war_events.cpp -o war_events.o
 g++ $CXXFLAGS $INC -c game_loop.cpp -o game_loop.o
 g++ $CXXFLAGS $INC -c unit_turn_handler.cpp -o unit_turn_handler.o
 g++ $CXXFLAGS $INC -c game_setup.cpp -o game_setup.o
@@ -314,6 +326,17 @@ g++ $CXXFLAGS -o game_loop_tester \
     event_scheduler_world.o \
     settler_events.o \
     worker_events.o \
+    muster_grad_ev.o \
+    front_pipe_ev.o \
+    group_mp_refill.o \
+    resolve_path_stall.o \
+    circum_path_stall.o \
+    path_walk_ev.o \
+    path_to_muster.o \
+    capital_to_front.o \
+    fight_pipe_ev.o \
+    fight_events.o \
+    war_events.o \
     game_loop.o \
     unit_turn_handler.o \
     game_setup.o building_trait_attribution.o civ_trait_affinity.o building_trait_orderings.o city_job_trait_attribution.o city_job_trait_orderings.o tech_trait_attribution.o tech_trait_orderings.o civic_trait_attribution.o civic_trait_orderings.o civic_adopt_helper.o tech_age_mng.o \
@@ -439,7 +462,7 @@ rm -f runtime_static_loader.o map_terrain_validate.o map_terrain_data.o map_load
     local_commerce_booster_register.o city_pop_growth_booster_register.o civ_pop_growth_booster_register.o \
     city_culture_booster_register.o local_culture_booster_register.o \
     local_sanitation_booster_register.o city_sanitation_booster_register.o civ_sanitation_booster_register.o \
-    city_array.o civ_spawner.o game_loop_cache.o game_io.o simple_dyn_state_io.o derived_statics_io.o mvt_pts_boost_mng.o event_scheduler.o event_scheduler_world.o settler_events.o worker_events.o game_loop.o unit_turn_handler.o \
+    city_array.o civ_spawner.o game_loop_cache.o game_io.o simple_dyn_state_io.o derived_statics_io.o mvt_pts_boost_mng.o event_scheduler.o event_scheduler_world.o settler_events.o worker_events.o muster_grad_ev.o front_pipe_ev.o group_mp_refill.o resolve_path_stall.o circum_path_stall.o path_walk_ev.o path_to_muster.o capital_to_front.o fight_pipe_ev.o fight_events.o war_events.o game_loop.o unit_turn_handler.o \
     game_setup.o building_trait_attribution.o civ_trait_affinity.o building_trait_orderings.o city_job_trait_attribution.o city_job_trait_orderings.o tech_trait_attribution.o tech_trait_orderings.o civic_trait_attribution.o civic_trait_orderings.o civic_adopt_helper.o tech_age_mng.o city_tile_manager.o circular_tile_areas.o city_blocking_mask.o city_border.o \
     perlin_noise.o generator_constants.o whiteboard_mng.o profile_time_opt.o \
     settle_rules.o settler_mission_manager.o gen_settlement_order.o gen_settlement_targets.o \

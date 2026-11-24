@@ -24,7 +24,7 @@
 //
 //================================================================================================================================
 
-static const u16 LOG_NEED_N = 83u;
+static const u16 LOG_NEED_N = 97u;
 
 struct LogNeedMask {
     u8 m_new_turn;
@@ -92,6 +92,20 @@ struct LogNeedMask {
     u8 m_war_mock_prep;
     u8 m_war_mock_prep_rslt;
     u8 m_war_army_walk_stall;
+    u8 m_war_muster_cap;
+    u8 m_war_front_pile;
+    u8 m_fight_seed;
+    u8 m_fight_pick_sector;
+    u8 m_fight_pick_sector_stall;
+    u8 m_fight_pick_city;
+    u8 m_fight_pick_city_unreach;
+    u8 m_fight_declare;
+    u8 m_fight_assess;
+    u8 m_fight_march;
+    u8 m_fight_assault;
+    u8 m_fight_rejoin;
+    u8 m_fight_walk_stall;
+    u8 m_front_walk_stall;
     u8 m_city_job_food;
     u8 m_city_job_production;
     u8 m_city_job_commerce;
@@ -186,6 +200,20 @@ inline LogNeedMask::LogNeedMask ()
       m_war_mock_prep(0),
       m_war_mock_prep_rslt(0),
       m_war_army_walk_stall(0),
+      m_war_muster_cap(0),
+      m_war_front_pile(0),
+      m_fight_seed(0),
+      m_fight_pick_sector(0),
+      m_fight_pick_sector_stall(0),
+      m_fight_pick_city(0),
+      m_fight_pick_city_unreach(0),
+      m_fight_declare(0),
+      m_fight_assess(0),
+      m_fight_march(0),
+      m_fight_assault(0),
+      m_fight_rejoin(0),
+      m_fight_walk_stall(0),
+      m_front_walk_stall(0),
       m_city_job_food(0),
       m_city_job_production(0),
       m_city_job_commerce(0),
@@ -295,6 +323,20 @@ inline cstr LogNeedMask::nm (u16 i) {
         "WarMockPrep",
         "WarMockPrepRslt",
         "WarArmyWalkStall",
+        "WarMusterCap",
+        "WarFrontPile",
+        "FightSeed",
+        "FightPickSector",
+        "FightPickSectorStall",
+        "FightPickCity",
+        "FightPickCityUnreach",
+        "FightDeclare",
+        "FightAssess",
+        "FightMarch",
+        "FightAssault",
+        "FightRejoin",
+        "FightWalkStall",
+        "FrontWalkStall",
         "CityJobFood",
         "CityJobProduction",
         "CityJobCommerce",
@@ -643,6 +685,76 @@ inline bool LogNeedMask::on (u16 i) {
         0u,
 #endif
 #if defined(LOG_DBG_SO_BUILD) || defined(LOG_DBG_FORCE_ALL) || (defined(LOG_DBG_ENABLE) && defined(ENABLED_LOG_WAR_ARMY_WALK_STALL))
+        1u,
+#else
+        0u,
+#endif
+#if defined(LOG_DBG_SO_BUILD) || defined(LOG_DBG_FORCE_ALL) || (defined(LOG_DBG_ENABLE) && defined(ENABLED_LOG_WAR_MUSTER_CAP))
+        1u,
+#else
+        0u,
+#endif
+#if defined(LOG_DBG_SO_BUILD) || defined(LOG_DBG_FORCE_ALL) || (defined(LOG_DBG_ENABLE) && defined(ENABLED_LOG_WAR_FRONT_PILE))
+        1u,
+#else
+        0u,
+#endif
+#if defined(LOG_DBG_SO_BUILD) || defined(LOG_DBG_FORCE_ALL) || (defined(LOG_DBG_ENABLE) && defined(ENABLED_LOG_FIGHT_SEED))
+        1u,
+#else
+        0u,
+#endif
+#if defined(LOG_DBG_SO_BUILD) || defined(LOG_DBG_FORCE_ALL) || (defined(LOG_DBG_ENABLE) && defined(ENABLED_LOG_FIGHT_PICK_SECTOR))
+        1u,
+#else
+        0u,
+#endif
+#if defined(LOG_DBG_SO_BUILD) || defined(LOG_DBG_FORCE_ALL) || (defined(LOG_DBG_ENABLE) && defined(ENABLED_LOG_FIGHT_PICK_SECTOR_STALL))
+        1u,
+#else
+        0u,
+#endif
+#if defined(LOG_DBG_SO_BUILD) || defined(LOG_DBG_FORCE_ALL) || (defined(LOG_DBG_ENABLE) && defined(ENABLED_LOG_FIGHT_PICK_CITY))
+        1u,
+#else
+        0u,
+#endif
+#if defined(LOG_DBG_SO_BUILD) || defined(LOG_DBG_FORCE_ALL) || (defined(LOG_DBG_ENABLE) && defined(ENABLED_LOG_FIGHT_PICK_CITY_UNREACH))
+        1u,
+#else
+        0u,
+#endif
+#if defined(LOG_DBG_SO_BUILD) || defined(LOG_DBG_FORCE_ALL) || (defined(LOG_DBG_ENABLE) && defined(ENABLED_LOG_FIGHT_DECLARE))
+        1u,
+#else
+        0u,
+#endif
+#if defined(LOG_DBG_SO_BUILD) || defined(LOG_DBG_FORCE_ALL) || (defined(LOG_DBG_ENABLE) && defined(ENABLED_LOG_FIGHT_ASSESS))
+        1u,
+#else
+        0u,
+#endif
+#if defined(LOG_DBG_SO_BUILD) || defined(LOG_DBG_FORCE_ALL) || (defined(LOG_DBG_ENABLE) && defined(ENABLED_LOG_FIGHT_MARCH))
+        1u,
+#else
+        0u,
+#endif
+#if defined(LOG_DBG_SO_BUILD) || defined(LOG_DBG_FORCE_ALL) || (defined(LOG_DBG_ENABLE) && defined(ENABLED_LOG_FIGHT_ASSAULT))
+        1u,
+#else
+        0u,
+#endif
+#if defined(LOG_DBG_SO_BUILD) || defined(LOG_DBG_FORCE_ALL) || (defined(LOG_DBG_ENABLE) && defined(ENABLED_LOG_FIGHT_REJOIN))
+        1u,
+#else
+        0u,
+#endif
+#if defined(LOG_DBG_SO_BUILD) || defined(LOG_DBG_FORCE_ALL) || (defined(LOG_DBG_ENABLE) && defined(ENABLED_LOG_FIGHT_WALK_STALL))
+        1u,
+#else
+        0u,
+#endif
+#if defined(LOG_DBG_SO_BUILD) || defined(LOG_DBG_FORCE_ALL) || (defined(LOG_DBG_ENABLE) && defined(ENABLED_LOG_FRONT_WALK_STALL))
         1u,
 #else
         0u,

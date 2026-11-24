@@ -685,6 +685,209 @@
         break;
     }
     case 65u: {
+        unsigned seat = 0;
+        unsigned n = 0;
+        unsigned x = 0;
+        unsigned y = 0;
+        unsigned turn = 0;
+        if (LOG_WAR_MUSTER_CAP::PARSE(s, &seat, &n, &x, &y, &turn)) {
+            cnt = cnt + 1u;
+        }
+        break;
+    }
+    case 66u: {
+        unsigned seat = 0;
+        unsigned n = 0;
+        unsigned x = 0;
+        unsigned y = 0;
+        unsigned army = 0;
+        unsigned turn = 0;
+        if (LOG_WAR_FRONT_PILE::PARSE(s, &seat, &n, &x, &y, &army, &turn)) {
+            cnt = cnt + 1u;
+        }
+        break;
+    }
+    case 67u: {
+        unsigned seat = 0;
+        unsigned army = 0;
+        unsigned x = 0;
+        unsigned y = 0;
+        unsigned turn = 0;
+        if (LOG_FIGHT_SEED::PARSE(s, &seat, &army, &x, &y, &turn)) {
+            cnt = cnt + 1u;
+        }
+        break;
+    }
+    case 68u: {
+        unsigned seat = 0;
+        unsigned sector = 0;
+        unsigned enemy = 0;
+        unsigned n = 0;
+        unsigned turn = 0;
+        if (LOG_FIGHT_PICK_SECTOR::PARSE(s, &seat, &sector, &enemy, &n, &turn)) {
+            cnt = cnt + 1u;
+        }
+        break;
+    }
+    case 69u: {
+        unsigned seat = 0;
+        unsigned x = 0;
+        unsigned y = 0;
+        unsigned turn = 0;
+        if (LOG_FIGHT_PICK_SECTOR_STALL::PARSE(s, &seat, &x, &y, &turn)) {
+            cnt = cnt + 1u;
+        }
+        break;
+    }
+    case 70u: {
+        unsigned seat = 0;
+        unsigned city = 0;
+        unsigned enemy = 0;
+        unsigned x = 0;
+        unsigned y = 0;
+        unsigned turn = 0;
+        if (LOG_FIGHT_PICK_CITY::PARSE(s, &seat, &city, &enemy, &x, &y, &turn)) {
+            cnt = cnt + 1u;
+        }
+        break;
+    }
+    case 71u: {
+        unsigned seat = 0;
+        unsigned city = 0;
+        unsigned enemy = 0;
+        unsigned x = 0;
+        unsigned y = 0;
+        unsigned turn = 0;
+        if (LOG_FIGHT_PICK_CITY_UNREACH::PARSE(s, &seat, &city, &enemy, &x, &y, &turn)) {
+            cnt = cnt + 1u;
+        }
+        break;
+    }
+    case 72u: {
+        unsigned seat = 0;
+        unsigned enemy = 0;
+        unsigned city = 0;
+        unsigned x = 0;
+        unsigned y = 0;
+        unsigned turn = 0;
+        if (LOG_FIGHT_DECLARE::PARSE(s, &seat, &enemy, &city, &x, &y, &turn)) {
+            cnt = cnt + 1u;
+        }
+        break;
+    }
+    case 73u: {
+        unsigned seat = 0;
+        unsigned city = 0;
+        unsigned army_n = 0;
+        unsigned x = 0;
+        unsigned y = 0;
+        unsigned outcome = 0;
+        unsigned turn = 0;
+        if (LOG_FIGHT_ASSESS::PARSE(s, &seat, &city, &army_n, &x, &y, &outcome, &turn)) {
+            cnt = cnt + 1u;
+        }
+        break;
+    }
+    case 74u: {
+        unsigned seat = 0;
+        unsigned city = 0;
+        unsigned fx = 0;
+        unsigned fy = 0;
+        unsigned tx = 0;
+        unsigned ty = 0;
+        unsigned outcome = 0;
+        unsigned stall = 0;
+        unsigned turn = 0;
+        if (LOG_FIGHT_MARCH::PARSE(s, &seat, &city, &fx, &fy, &tx, &ty, &outcome, &stall, &turn)) {
+            cnt = cnt + 1u;
+        }
+        break;
+    }
+    case 75u: {
+        unsigned seat = 0;
+        unsigned city = 0;
+        unsigned from = 0;
+        unsigned x = 0;
+        unsigned y = 0;
+        unsigned stay = 0;
+        unsigned occ = 0;
+        unsigned outcome = 0;
+        unsigned br = 0;
+        unsigned turn = 0;
+        if (LOG_FIGHT_ASSAULT::PARSE(s, &seat, &city, &from, &x, &y, &stay, &occ, &outcome, &br, &turn)) {
+            cnt = cnt + 1u;
+        }
+        break;
+    }
+    case 76u: {
+        unsigned seat = 0;
+        unsigned army = 0;
+        unsigned x = 0;
+        unsigned y = 0;
+        unsigned stay = 0;
+        unsigned occ = 0;
+        unsigned outcome = 0;
+        unsigned turn = 0;
+        if (LOG_FIGHT_REJOIN::PARSE(s, &seat, &army, &x, &y, &stay, &occ, &outcome, &turn)) {
+            cnt = cnt + 1u;
+        }
+        break;
+    }
+    case 77u: {
+        unsigned seat = 0;
+        unsigned army = 0;
+        unsigned ux = 0;
+        unsigned uy = 0;
+        unsigned nx = 0;
+        unsigned ny = 0;
+        unsigned gx = 0;
+        unsigned gy = 0;
+        unsigned kind = 0;
+        char kind_nm[128];
+        kind_nm[0] = 0;
+        unsigned peek_r = 0;
+        char peek_nm[128];
+        peek_nm[0] = 0;
+        unsigned step_r = 0;
+        char step_nm[128];
+        step_nm[0] = 0;
+        int mp = 0;
+        int gmin = 0;
+        int cost = 0;
+        unsigned turn = 0;
+        if (LOG_FIGHT_WALK_STALL::PARSE(s, &seat, &army, &ux, &uy, &nx, &ny, &gx, &gy, &kind, kind_nm, 128u, &peek_r, peek_nm, 128u, &step_r, step_nm, 128u, &mp, &gmin, &cost, &turn)) {
+            cnt = cnt + 1u;
+        }
+        break;
+    }
+    case 78u: {
+        unsigned seat = 0;
+        unsigned hd = 0;
+        unsigned ux = 0;
+        unsigned uy = 0;
+        unsigned nx = 0;
+        unsigned ny = 0;
+        unsigned gx = 0;
+        unsigned gy = 0;
+        unsigned kind = 0;
+        char kind_nm[128];
+        kind_nm[0] = 0;
+        unsigned peek_r = 0;
+        char peek_nm[128];
+        peek_nm[0] = 0;
+        unsigned step_r = 0;
+        char step_nm[128];
+        step_nm[0] = 0;
+        int mp = 0;
+        int gmin = 0;
+        int cost = 0;
+        unsigned turn = 0;
+        if (LOG_FRONT_WALK_STALL::PARSE(s, &seat, &hd, &ux, &uy, &nx, &ny, &gx, &gy, &kind, kind_nm, 128u, &peek_r, peek_nm, 128u, &step_r, step_nm, 128u, &mp, &gmin, &cost, &turn)) {
+            cnt = cnt + 1u;
+        }
+        break;
+    }
+    case 79u: {
         u16 jobs = 0;
         u16 yield = 0;
         if (LOG_CITY_JOB_FOOD::PARSE(s, &jobs, &yield)) {
@@ -692,7 +895,7 @@
         }
         break;
     }
-    case 66u: {
+    case 80u: {
         u16 jobs = 0;
         u16 yield = 0;
         if (LOG_CITY_JOB_PRODUCTION::PARSE(s, &jobs, &yield)) {
@@ -700,7 +903,7 @@
         }
         break;
     }
-    case 67u: {
+    case 81u: {
         u16 jobs = 0;
         u16 yield = 0;
         if (LOG_CITY_JOB_COMMERCE::PARSE(s, &jobs, &yield)) {
@@ -708,7 +911,7 @@
         }
         break;
     }
-    case 68u: {
+    case 82u: {
         u16 jobs = 0;
         u16 yield = 0;
         if (LOG_CITY_JOB_CULTURE::PARSE(s, &jobs, &yield)) {
@@ -716,7 +919,7 @@
         }
         break;
     }
-    case 69u: {
+    case 83u: {
         u16 jobs = 0;
         u16 yield = 0;
         if (LOG_CITY_JOB_SCIENCE::PARSE(s, &jobs, &yield)) {
@@ -724,7 +927,7 @@
         }
         break;
     }
-    case 70u: {
+    case 84u: {
         u16 jobs = 0;
         u16 yield = 0;
         if (LOG_CITY_JOB_RELIGION::PARSE(s, &jobs, &yield)) {
@@ -732,7 +935,7 @@
         }
         break;
     }
-    case 71u: {
+    case 85u: {
         u16 n = 0;
         i32 food = 0;
         i32 production = 0;
@@ -745,7 +948,7 @@
         }
         break;
     }
-    case 72u: {
+    case 86u: {
         u16 player = 0;
         u32 amount = 0;
         if (LOG_PLAYER_COMMERCE::PARSE(s, &player, &amount)) {
@@ -753,7 +956,7 @@
         }
         break;
     }
-    case 73u: {
+    case 87u: {
         u16 player = 0;
         u32 amount = 0;
         if (LOG_PLAYER_COMMERCE_RAW::PARSE(s, &player, &amount)) {
@@ -761,7 +964,7 @@
         }
         break;
     }
-    case 74u: {
+    case 88u: {
         u16 player = 0;
         u32 amount = 0;
         if (LOG_PLAYER_SCIENCE::PARSE(s, &player, &amount)) {
@@ -769,7 +972,7 @@
         }
         break;
     }
-    case 75u: {
+    case 89u: {
         u16 player = 0;
         u16 perc = 0;
         if (LOG_PLAYER_RESEARCH_PERC::PARSE(s, &player, &perc)) {
@@ -777,7 +980,7 @@
         }
         break;
     }
-    case 76u: {
+    case 90u: {
         u16 player = 0;
         u16 tech = 0;
         if (LOG_PLAYER_TECH_DISCOVER::PARSE(s, &player, &tech)) {
@@ -785,7 +988,7 @@
         }
         break;
     }
-    case 77u: {
+    case 91u: {
         u16 seat = 0;
         u16 limit = 0;
         u16 civic = 0;
@@ -794,7 +997,7 @@
         }
         break;
     }
-    case 78u: {
+    case 92u: {
         u16 owner = 0;
         u16 unit = 0;
         u16 x = 0;
@@ -804,7 +1007,7 @@
         }
         break;
     }
-    case 79u: {
+    case 93u: {
         char tag[128];
         tag[0] = 0;
         if (LOG_ARMY_INFO::PARSE(s, tag, 128u)) {
@@ -812,7 +1015,7 @@
         }
         break;
     }
-    case 80u: {
+    case 94u: {
         u16 player = 0;
         char info[128];
         info[0] = 0;
@@ -823,7 +1026,7 @@
         }
         break;
     }
-    case 81u: {
+    case 95u: {
         unsigned turn = 0;
         char tag[128];
         tag[0] = 0;
@@ -832,7 +1035,7 @@
         }
         break;
     }
-    case 82u: {
+    case 96u: {
         unsigned turn = 0;
         unsigned sz_b = 0;
         unsigned blk = 0;

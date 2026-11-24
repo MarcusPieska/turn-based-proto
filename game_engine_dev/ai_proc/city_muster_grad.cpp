@@ -247,6 +247,31 @@ bool CityMusterGrad::build () {
     return true;
 }
 
+bool CityMusterGrad::refresh_sched () {
+    if (m_st == nullptr || m_st->m_statics == nullptr || !m_board.ok()) {
+        m_ok = false;
+        return false;
+    }
+    if (WhiteboardMng::width() != m_st->m_map.width() || WhiteboardMng::height() != m_st->m_map.height()) {
+        m_ok = false;
+        return false;
+    }
+    if (m_st->m_current_turn == 0u) {
+        return build();
+    }
+    const u16 seat = LuckySeatTurn::at(*m_st, m_st->m_current_turn);
+    if (seat == U16_KEY_NULL) {
+        m_ok = true;
+        return true;
+    }
+    if (!flood_seat(seat)) {
+        m_ok = false;
+        return false;
+    }
+    m_ok = true;
+    return true;
+}
+
 bool CityMusterGrad::feed_unit (const UnitAddStruct& u) const {
     if (m_st == nullptr || m_st->m_statics == nullptr) {
         return false;
@@ -404,12 +429,47 @@ void CityMusterGrad::handle (GameState& st) {
     if (g_cm == nullptr || g_cm->m_st != &st) {
         return;
     }
-    if (!g_cm->set_caps() || !g_cm->build()) {
+    if (!g_cm->set_caps() || !g_cm->refresh_sched()) {
         g_cm->m_ok = false;
         return;
     }
     g_cm->pull_cities();
     g_cm->step_heads();
+}
+
+void CityMusterGrad::pulse (GameState& st) {
+    if (g_cm == nullptr || g_cm->m_st != &st) {
+        return;
+    }
+    if (!g_cm->set_caps() || !g_cm->refresh_sched()) {
+        g_cm->m_ok = false;
+    }
+}
+
+bool CityMusterGrad::step_feed (UnitAddKey key) {
+    if (g_cm == nullptr) {
+        return false;
+    }
+    return g_cm->step_one(key);
+}
+
+bool CityMusterGrad::at_muster (UnitAddKey key) {
+    if (g_cm == nullptr || g_cm->m_st == nullptr || !key.is_valid()) {
+        return false;
+    }
+    const UnitAddStruct* u = g_cm->m_st->m_units.get_unit_add(key);
+    if (u == nullptr || u->m_x == U16_KEY_NULL || u->m_y == U16_KEY_NULL) {
+        return false;
+    }
+    const u16 mi = g_cm->muster_city(u->m_player_idx);
+    if (mi == U16_KEY_NULL) {
+        return false;
+    }
+    const City* m = g_cm->m_st->m_cities.get_city(mi);
+    if (m == nullptr) {
+        return false;
+    }
+    return u->m_x == m->get_x() && u->m_y == m->get_y();
 }
 
 bool CityMusterGrad::refresh_seat (u16 seat) {

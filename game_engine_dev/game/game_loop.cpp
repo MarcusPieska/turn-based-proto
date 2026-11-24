@@ -14,9 +14,10 @@
 #include "empire_muster.h"
 
 #if GAME_LOOP_USE_EVENT_SCHED
-    #include "event_scheduler.h"
-    #include "settler_events.h"
-    #include "worker_events.h"
+#include "event_scheduler.h"
+#include "settler_events.h"
+#include "war_events.h"
+#include "worker_events.h"
 #endif
 
 #include "city_tracer.h"
@@ -516,7 +517,10 @@ bool GameLoop::begin (GameState* state, cstr trace_path) {
     ResearchTurnHandler::begin(*state);
     claim_city_borders(*state);
 #if GAME_LOOP_USE_EVENT_SCHED
-    if (!EventScheduler::begin(state) || !SettlerEvents::reg() || !WorkerEvents::reg()) {
+    if (!EventScheduler::begin(state)
+        || !SettlerEvents::reg()
+        || !WorkerEvents::reg()
+        || !WarEvents::reg()) {
         EventScheduler::end();
         CityMusterGrad::clear();
         WarTurnHandler::clear();
@@ -559,6 +563,7 @@ void GameLoop::end () {
         return;
     }
 #if GAME_LOOP_USE_EVENT_SCHED
+    WarEvents::end();
     EventScheduler::end();
 #endif
     CityMusterGrad::clear();
@@ -586,6 +591,7 @@ bool GameLoop::step () {
     MvtPtsBoostMng::refresh(*m_state);
     { PROF_GAME_LOOP_ENTER("SettlerEvents::kick"); SettlerEvents::kick(*m_state); }
     { PROF_GAME_LOOP_ENTER("WorkerEvents::kick"); WorkerEvents::kick(*m_state); }
+    { PROF_GAME_LOOP_ENTER("WarEvents::kick"); WarEvents::kick(*m_state); }
     { PROF_GAME_LOOP_ENTER("EventScheduler::tick"); EventScheduler::tick(); }
 #else
     { PROF_GAME_LOOP_ENTER("check_start_wars"); check_start_wars(*m_state); }

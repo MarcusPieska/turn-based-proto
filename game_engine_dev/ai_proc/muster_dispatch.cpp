@@ -224,13 +224,24 @@ SectorPathGradients::StepRes MusterDispatch::peek (GameState& st, u16 x, u16 y) 
     return m_feed->peek(m_feed_i, st, x, y);
 }
 
-bool MusterDispatch::on_arr (GameState& st, u16 seat) {
+bool MusterDispatch::hd_at_dest (GameState& st) const {
+    if (m_hd == U16_KEY_NULL) {
+        return false;
+    }
+    const UnitAddStruct* u = st.m_units.get_unit_add(UnitAddKey::from_raw(m_hd));
+    if (u == nullptr || u->m_x == U16_KEY_NULL) {
+        return false;
+    }
+    return u->m_x == m_dx && u->m_y == m_dy;
+}
+
+MusterDispatch::ArrRes MusterDispatch::try_arr (GameState& st, u16 seat) {
     const UnitAddKey peel = UnitAddKey::from_raw(m_hd);
     UnitAddStruct* pu = st.m_units.get_unit_add(peel);
     if (pu == nullptr || pu->m_x == U16_KEY_NULL) {
         m_hd = U16_KEY_NULL;
         drop();
-        return false;
+        return ArrRes::Fail;
     }
     const u16 px = pu->m_x;
     const u16 py = pu->m_y;
@@ -262,7 +273,7 @@ bool MusterDispatch::on_arr (GameState& st, u16 seat) {
         drop();
         LOG_WAR_MUSTER_PULL::LOG(
             SC_U32(seat), SC_U32(px), SC_U32(py), k_mpull_arr_merge, SC_U32(st.m_current_turn));
-        return false;
+        return ArrRes::Merged;
     }
     if (au != nullptr) {
         const u16 ax = au->m_x;
@@ -277,9 +288,9 @@ bool MusterDispatch::on_arr (GameState& st, u16 seat) {
                 m_army = m_hd;
             }
             m_hd = U16_KEY_NULL;
-            return false;
+            return ArrRes::Parked;
         }
-        return true;
+        return ArrRes::Repath;
     }
     UnitAddKey one = UnitAddKey::None();
     if (UnitGroupManagement::form_one_tile_army(st, px, py, seat, &one) && one.is_valid()) {
@@ -291,10 +302,10 @@ bool MusterDispatch::on_arr (GameState& st, u16 seat) {
         SC_U32(seat), SC_U32(px), SC_U32(py), k_mpull_arr_front, SC_U32(st.m_current_turn));
     m_hd = U16_KEY_NULL;
     drop();
-    return false;
+    return ArrRes::Parked;
 }
 
-bool MusterDispatch::walk_tick (GameState& st, u16 seat) {
+bool MusterDispatch::step_walk (GameState& st, u16 seat) {
     if (!m_ok || m_feed == nullptr || m_feed_i == U16_KEY_NULL || m_hd == U16_KEY_NULL) {
         drop();
         return false;
@@ -309,7 +320,7 @@ bool MusterDispatch::walk_tick (GameState& st, u16 seat) {
         return false;
     }
     if (u->m_x == m_dx && u->m_y == m_dy) {
-        return on_arr(st, seat);
+        return false;
     }
     for (;;) {
         u = st.m_units.get_unit_add(key);
@@ -367,9 +378,48 @@ bool MusterDispatch::walk_tick (GameState& st, u16 seat) {
             SC_U32(st.m_current_turn));
         break;
     }
-    u = st.m_units.get_unit_add(key);
-    if (u != nullptr && u->m_x == m_dx && u->m_y == m_dy) {
-        return on_arr(st, seat);
+    return !hd_at_dest(st) && busy();
+}
+
+bool MusterDispatch::repath_here (GameState& st, u16 seat) {
+    if (m_hd == U16_KEY_NULL) {
+        return false;
+    }
+    const UnitAddStruct* u = st.m_units.get_unit_add(UnitAddKey::from_raw(m_hd));
+    if (u == nullptr || u->m_x == U16_KEY_NULL) {
+        return false;
+    }
+    const u16 sx = u->m_x;
+    const u16 sy = u->m_y;
+    const u16 dx = m_dx;
+    const u16 dy = m_dy;
+    const u16 saved_hd = m_hd;
+    const u16 saved_army = m_army;
+    if (!pack_path(st, seat, sx, sy, dx, dy)) {
+        m_hd = saved_hd;
+        m_army = saved_army;
+        return false;
+    }
+    m_hd = saved_hd;
+    m_army = saved_army;
+    return true;
+}
+
+bool MusterDispatch::walk_tick (GameState& st, u16 seat) {
+    if (!busy()) {
+        return false;
+    }
+    if (hd_at_dest(st)) {
+        return try_arr(st, seat) == ArrRes::Repath;
+    }
+    if (!step_walk(st, seat)) {
+        if (hd_at_dest(st)) {
+            return try_arr(st, seat) == ArrRes::Repath;
+        }
+        return false;
+    }
+    if (hd_at_dest(st)) {
+        return try_arr(st, seat) == ArrRes::Repath;
     }
     return true;
 }

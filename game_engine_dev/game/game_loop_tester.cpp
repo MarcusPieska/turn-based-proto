@@ -119,7 +119,7 @@ static bool parse_u32 (cstr s, u32* out) {
 
 static cstr loop_mode_nm () {
 #if GAME_LOOP_USE_EVENT_SCHED
-    return "event_sched (cities + settler/worker events only)";
+    return "event_sched (cities + settler/worker/war events)";
 #else
     return "entity_loops";
 #endif
@@ -484,7 +484,7 @@ void test_game_loop_fast_path () {
     note_result(state.m_map.width() > 0, "map loaded");
     note_result(state.m_player_n == g_players, "players ready");
 #if GAME_LOOP_USE_EVENT_SCHED
-    note_result(true, "GameLoop path: event_sched (cities + settler/worker events only)");
+    note_result(true, "GameLoop path: event_sched (cities + settler/worker/war events)");
 #else
     note_result(true, "GameLoop path: entity_loops");
 #endif

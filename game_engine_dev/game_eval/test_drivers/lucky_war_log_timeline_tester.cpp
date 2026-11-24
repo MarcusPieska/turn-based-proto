@@ -204,6 +204,14 @@ static EvalNeed make_need () {
     n.logs().m_war_assault_fail_stop = 1;
     n.logs().m_war_army_upgrade = 1;
     n.logs().m_war_siege_fail_buildup = 1;
+    n.logs().m_fight_declare = 1;
+    n.logs().m_fight_assault = 1;
+    n.logs().m_fight_rejoin = 1;
+    n.logs().m_fight_assess = 1;
+    n.logs().m_fight_march = 1;
+    n.logs().m_fight_seed = 1;
+    n.logs().m_fight_pick_sector = 1;
+    n.logs().m_fight_pick_city = 1;
     return n;
 }
 

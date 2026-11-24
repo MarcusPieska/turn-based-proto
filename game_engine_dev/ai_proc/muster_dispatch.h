@@ -25,6 +25,13 @@ class MusterDispatch {
 public:
     static const u16 k_front_cap = 4u; // Planned E/W/N/S (or similar) front slots
 
+    enum class ArrRes : u8 {
+        Merged = 0,
+        Repath = 1,
+        Parked = 2,
+        Fail = 3
+    };
+
     MusterDispatch ();
     ~MusterDispatch ();
 
@@ -37,6 +44,10 @@ public:
     bool ok () const;
     bool take_hd (UnitAddKey hd);
     UnitAddKey hd () const;
+    bool hd_at_dest (GameState& st) const;
+    bool step_walk (GameState& st, u16 seat);
+    bool repath_here (GameState& st, u16 seat);
+    ArrRes try_arr (GameState& st, u16 seat);
     bool walk_tick (GameState& st, u16 seat);
     SectorPathGradients::StepRes peek (GameState& st, u16 x, u16 y) const;
     u16 dest_x () const;
@@ -51,7 +62,6 @@ private:
     MusterDispatch& operator= (const MusterDispatch& o) = delete;
 
     bool pack_path (GameState& st, u16 seat, u16 sx, u16 sy, u16 dx, u16 dy);
-    bool on_arr (GameState& st, u16 seat);
 
     SectorPathGradients* m_feed; // Non-owning SPG bank; tape released in drop()
     u16 m_feed_i; // Slot in m_feed; U16_KEY_NULL if none
