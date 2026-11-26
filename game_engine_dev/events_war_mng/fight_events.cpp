@@ -18,12 +18,15 @@
 #include "mock_muster_siege.h"
 #include "resolve_path_stall.h"
 #include "runtime_statics.h"
+#include "tile_entry_resolver.h"
 #include "tile_transfer.h"
 #include "unit_add_struct.h"
 #include "unit_add_vector_key.h"
 #include "unit_group_management.h"
 #include "unit_movement_mng.h"
 #include "war_target_policy.h"
+#include "war_turn_handler.h"
+#include "war_turn_handler_helper.h"
 
 #include "log_dbg.h"
 
@@ -70,6 +73,68 @@ static void claim_city (GameState& s, u16 seat, u16 x, u16 y) {
         return;
     }
     LOG_WAR_CLAIM_CITY_MISS::LOG(SC_U32(seat), SC_U32(x), SC_U32(y), SC_U32(s.m_current_turn));
+}
+
+TileEntryRes fight_city_entry_atk (u16 self_seat, u16 unit_idx, u16 x, u16 y, u16 foe_seat) {
+    (void)foe_seat;
+    GameState* st = EventScheduler::state();
+    if (st == nullptr) {
+        return TileEntryRes::BlockRemains;
+    }
+    const u16 pipe_sec = FightPipeEv::ok(self_seat) ? FightPipeEv::sector(self_seat) : U16_KEY_NULL;
+    const u16 tile_sec = WarTurnHandlerHelper::sec_at(WarTurnHandler::sec_wb(), x, y);
+    if (pipe_sec == U16_KEY_NULL || tile_sec != pipe_sec) {
+        // TODO: city not in sector.
+        LOG_WAR_TILE_ENTRY_RESOLVE::LOG(
+            SC_U32(self_seat), SC_U32(unit_idx), SC_U32(x), SC_U32(y), 2u,
+            SC_U32(static_cast<u8>(TileEntryRes::BlockRemains)), SC_U32(st->m_current_turn));
+        return TileEntryRes::BlockRemains;
+    }
+    MockMusterSiege mock;
+    const UnitAddKey heads[1] = { UnitAddKey::from_raw(unit_idx) };
+    MockSiegeRslt mr = {};
+    if (!mock.collect_grps(*st, self_seat, heads, 1u) || !mock.ok()
+        || !mock.siege(*st, x, y, &mr) || !mr.m_taken) {
+        // TODO: city in sector but not able to take per mock.
+        LOG_WAR_TILE_ENTRY_RESOLVE::LOG(
+            SC_U32(self_seat), SC_U32(unit_idx), SC_U32(x), SC_U32(y), 2u,
+            SC_U32(static_cast<u8>(TileEntryRes::BlockRemains)), SC_U32(st->m_current_turn));
+        return TileEntryRes::BlockRemains;
+    }
+    UnitAddKey head = UnitAddKey::from_raw(unit_idx);
+#if defined(LUCKY_SEAT_INSTANT_COMBAT_WIN)
+    claim_city(*st, self_seat, x, y);
+    if (FightPipeEv::ok(self_seat) && FightPipeEv::army(self_seat) == unit_idx) {
+        FightPipeEv::set_army(self_seat, head.value());
+    }
+    LOG_WAR_TILE_ENTRY_RESOLVE::LOG(
+        SC_U32(self_seat), SC_U32(unit_idx), SC_U32(x), SC_U32(y), 2u,
+        SC_U32(static_cast<u8>(TileEntryRes::Cleared)), SC_U32(st->m_current_turn));
+    return TileEntryRes::Cleared;
+#endif
+    const CityAttackResult ar = CityAttackManager::assault(*st, &head, x, y);
+    u16 nh = U16_KEY_NULL;
+    if (ar.m_occupy.is_valid()) {
+        nh = ar.m_occupy.value();
+    } else if (ar.m_stay.is_valid()) {
+        nh = ar.m_stay.value();
+    } else if (head.is_valid()) {
+        nh = head.value();
+    }
+    if (FightPipeEv::ok(self_seat) && FightPipeEv::army(self_seat) == unit_idx && nh != U16_KEY_NULL) {
+        FightPipeEv::set_army(self_seat, nh);
+    }
+    if (ar.m_r != CityAssault::Ok) {
+        LOG_WAR_TILE_ENTRY_RESOLVE::LOG(
+            SC_U32(self_seat), SC_U32(unit_idx), SC_U32(x), SC_U32(y), 2u,
+            SC_U32(static_cast<u8>(TileEntryRes::BlockRemains)), SC_U32(st->m_current_turn));
+        return TileEntryRes::BlockRemains;
+    }
+    claim_city(*st, self_seat, x, y);
+    LOG_WAR_TILE_ENTRY_RESOLVE::LOG(
+        SC_U32(self_seat), SC_U32(unit_idx), SC_U32(x), SC_U32(y), 2u,
+        SC_U32(static_cast<u8>(TileEntryRes::Cleared)), SC_U32(st->m_current_turn));
+    return TileEntryRes::Cleared;
 }
 
 //================================================================================================================================
@@ -189,8 +254,7 @@ void PickCity::on_event (const Event& ev) {
         PickSector::kick(seat);
         return;
     }
-    const CivRel rel = st->m_civ_relations.get(
-        CivStaticDataKey::from_raw(seat), CivStaticDataKey::from_raw(foe));
+    const CivRel rel = st->m_civ_relations.get(CivStaticDataKey::from_raw(seat), CivStaticDataKey::from_raw(foe));
     if (!FightPipeEv::at_war(seat) && rel != CivRel::CIV_REL_WAR) {
         DeclareWar::kick(seat);
         return;
@@ -227,8 +291,7 @@ void DeclareWar::on_event (const Event& ev) {
         PickSector::kick(seat);
         return;
     }
-    st->m_civ_relations.set(
-        CivStaticDataKey::from_raw(seat), CivStaticDataKey::from_raw(foe), CivRel::CIV_REL_WAR);
+    st->m_civ_relations.set(CivStaticDataKey::from_raw(seat), CivStaticDataKey::from_raw(foe), CivRel::CIV_REL_WAR);
     st->m_player_states[seat].m_at_war = 1u;
     FightPipeEv::set_at_war(seat, true);
     LOG_FIGHT_DECLARE::LOG(
@@ -362,8 +425,7 @@ void AssessSiege::on_event (const Event& ev) {
         }
     }
     if (!mock.ok()) {
-        LOG_FIGHT_ASSESS::LOG(
-            SC_U32(seat), SC_U32(cidx), 0u, SC_U32(cx), SC_U32(cy), 2u, SC_U32(st->m_current_turn));
+        LOG_FIGHT_ASSESS::LOG(SC_U32(seat), SC_U32(cidx), 0u, SC_U32(cx), SC_U32(cy), 2u, SC_U32(st->m_current_turn));
         Event nev{};
         nev.m_assess_siege.m_seat = seat;
         EventScheduler::schedule(5, FN, nev);

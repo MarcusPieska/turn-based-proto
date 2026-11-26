@@ -18,6 +18,7 @@
 #include "path_to_muster.h"
 #include "path_walk_ev.h"
 #include "resolve_path_stall.h"
+#include "tile_entry_resolver.h"
 #include "unit_add_struct.h"
 #include "unit_add_vector_key.h"
 #include "war_target_policy.h"
@@ -65,12 +66,14 @@ bool WarEvents::reg () {
         end();
         return false;
     }
+    TileEntryResolver::bind_city_atk(&fight_city_entry_atk);
     war_target_set_kind(WarTargetKind::SectorFlood);
     return true;
 }
 
 void WarEvents::end () {
     g_army_spawn_hook = nullptr;
+    TileEntryResolver::bind_city_atk(nullptr);
     FightPipeEv::clear();
     FrontPipeEv::clear();
     MusterGradEv::clear();

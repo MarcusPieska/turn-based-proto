@@ -6,9 +6,12 @@
 #define FIGHT_EVENTS_H
 
 #include "game_primitives.h"
+#include "tile_entry_resolver.h"
 
 struct Event;
 class GameState;
+
+TileEntryRes fight_city_entry_atk (u16 self_seat, u16 unit_idx, u16 x, u16 y, u16 foe_seat);
 
 //================================================================================================================================
 //=> - Ev fight payloads -
