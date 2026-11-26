@@ -160,7 +160,8 @@ bool SimpleDynStateIO::wr_seat (void* fp_raw, const PlayerState& ps, u16 small_w
         || std::fwrite(&ps.m_lucky, sizeof(ps.m_lucky), 1, fp) != 1
         || std::fwrite(&ps.m_at_war, sizeof(ps.m_at_war), 1, fp) != 1
         || std::fwrite(&ai_units, sizeof(ai_units), 1, fp) != 1
-        || std::fwrite(&ps.m_ai_units_tog, sizeof(ps.m_ai_units_tog), 1, fp) != 1) {
+        || std::fwrite(&ps.m_ai_units_tog, sizeof(ps.m_ai_units_tog), 1, fp) != 1
+        || std::fwrite(&ps.m_only_lucky_seats_left, sizeof(ps.m_only_lucky_seats_left), 1, fp) != 1) {
         return false;
     }
     const u8 has_sw = (ps.m_small_wonder_city != nullptr && small_wonder_n != 0u) ? 1u : 0u;
@@ -246,7 +247,8 @@ bool SimpleDynStateIO::rd_seat (void* fp_raw, PlayerState& ps, u16 small_wonder_
         || std::fread(&ps.m_lucky, sizeof(ps.m_lucky), 1, fp) != 1
         || std::fread(&ps.m_at_war, sizeof(ps.m_at_war), 1, fp) != 1
         || std::fread(&ai_units, sizeof(ai_units), 1, fp) != 1
-        || std::fread(&ps.m_ai_units_tog, sizeof(ps.m_ai_units_tog), 1, fp) != 1) {
+        || std::fread(&ps.m_ai_units_tog, sizeof(ps.m_ai_units_tog), 1, fp) != 1
+        || std::fread(&ps.m_only_lucky_seats_left, sizeof(ps.m_only_lucky_seats_left), 1, fp) != 1) {
         return false;
     }
     ps.m_ai_units = static_cast<AiUnits>(ai_units);

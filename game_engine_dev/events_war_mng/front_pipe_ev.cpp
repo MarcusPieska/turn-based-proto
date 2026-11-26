@@ -27,6 +27,20 @@ u16 FrontPipeEv::s_min_n = 10u;
 GameState* FrontPipeEv::s_st = nullptr;
 
 namespace {
+static unsigned board_reach (const WalkP2P* board, u16 x, u16 y) {
+    if (board == nullptr || !board->ok()) {
+        return 2u;
+    }
+    const u16* tarr = board->turn();
+    const u16 bw = board->w();
+    const u16 bh = board->h();
+    if (tarr == nullptr || x >= bw || y >= bh) {
+        return 2u;
+    }
+    const u32 i = static_cast<u32>(y) * static_cast<u32>(bw) + static_cast<u32>(x);
+    return (tarr[i] != GenerateDistanceP2P::k_turn_sent) ? 1u : 0u;
+}
+
 cstr knm (u8 k) {
     switch (k) {
     case 0u: return "no_board";
@@ -250,11 +264,17 @@ bool FrontPipeEv::pack_path (GameState& st, u16 seat, u16 sx, u16 sy, u16 dx, u1
     }
     if (!packed) {
         sl.m_ok = false;
+        LOG_PATH_PACK::LOG(
+            0u, SC_U32(seat), SC_U32(sx), SC_U32(sy), SC_U32(dx), SC_U32(dy), 0u,
+            SC_U32(st.m_current_turn));
         return false;
     }
     sl.m_dx = dx;
     sl.m_dy = dy;
     sl.m_ok = true;
+    LOG_PATH_PACK::LOG(
+        0u, SC_U32(seat), SC_U32(sx), SC_U32(sy), SC_U32(dx), SC_U32(dy), 1u,
+        SC_U32(st.m_current_turn));
     return true;
 }
 
@@ -396,6 +416,10 @@ bool FrontPipeEv::step_walk (GameState& st, u16 seat) {
                     SC_U32(sl.m_dx), SC_U32(sl.m_dy), 3u, knm(3u), SC_U32(pr), pnm(pr), SC_U32(sr), snm(sr),
                     static_cast<int>(u->m_mvt_points), static_cast<int>(gmin), static_cast<int>(cost_now),
                     SC_U32(st.m_current_turn));
+                LOG_PATH_STEP_TILE::LOG(
+                    0u, SC_U32(seat), SC_U32(sl.m_hd), SC_U32(ux), SC_U32(uy),
+                    SC_U32(step.nx), SC_U32(step.ny), SC_U32(st.m_map.get_terrain(step.nx, step.ny)),
+                    board_reach(sl.m_board, step.nx, step.ny), SC_U32(sr), SC_U32(st.m_current_turn));
                 LOG_WAR_MUSTER_CAN_STEP_FAIL::LOG(
                     SC_U32(seat), SC_U32(key.value()), SC_U32(sr),
                     SC_U32(ux), SC_U32(uy), SC_U32(step.nx), SC_U32(step.ny),

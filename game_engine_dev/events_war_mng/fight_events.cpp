@@ -82,6 +82,12 @@ void PickSector::on_event (const Event& ev) {
         return;
     }
     const u16 seat = ev.m_pick_sector.m_seat;
+    if (st->m_player_states[seat].m_only_lucky_seats_left != 0u) {
+        Event nev{};
+        nev.m_pick_sector.m_seat = seat;
+        EventScheduler::schedule(1, FN, nev);
+        return;
+    }
     u16 ax = 0u;
     u16 ay = 0u;
     if (!army_xy(*st, seat, &ax, &ay)) {
@@ -94,62 +100,15 @@ void PickSector::on_event (const Event& ev) {
     plan.m_enemy = U16_KEY_NULL;
     plan.m_sector = U16_KEY_NULL;
     plan.m_n = 0u;
-    bool got = war_target_pick(*st, seat, ax, ay, &plan) && plan.m_n > 0u
+    const bool got = war_target_pick(*st, seat, ax, ay, &plan) && plan.m_n > 0u
         && !FightPipeEv::enemy_bad(seat, plan.m_enemy)
         && FightPipeEv::apply_plan(seat, plan);
     if (!got) {
-        u32 best_d = 0xFFFFFFFFu;
-        u16 best_e = U16_KEY_NULL;
-        u16 best_c = U16_KEY_NULL;
-        const u16 cn = st->m_cities.get_city_count();
-        for (u16 i = 0; i < cn; ++i) {
-            if (FightPipeEv::city_bad(seat, i)) {
-                continue;
-            }
-            const City* c = st->m_cities.get_city(i);
-            if (c == nullptr) {
-                continue;
-            }
-            const u16 own = c->get_owner();
-            if (own == seat || own >= st->m_player_n || FightPipeEv::enemy_bad(seat, own)) {
-                continue;
-            }
-            if (st->m_player_states[own].m_is_active == 0u
-                || st->m_player_states[own].m_lucky != 0u) {
-                continue;
-            }
-            const u32 adx = ax > c->get_x() ? static_cast<u32>(ax - c->get_x()) : static_cast<u32>(c->get_x() - ax);
-            const u32 ady = ay > c->get_y() ? static_cast<u32>(ay - c->get_y()) : static_cast<u32>(c->get_y() - ay);
-            const u32 d = adx + ady;
-            if (d >= best_d) {
-                continue;
-            }
-            FightPipeEv::set_army(seat, FightPipeEv::army(seat));
-            if (!FightPipeEv::pack_march(*st, seat, c->get_x(), c->get_y())) {
-                continue;
-            }
-            FightPipeEv::drop_march(seat);
-            best_d = d;
-            best_e = own;
-            best_c = i;
-        }
-        if (best_c == U16_KEY_NULL) {
-            LOG_FIGHT_PICK_SECTOR_STALL::LOG(SC_U32(seat), SC_U32(ax), SC_U32(ay), SC_U32(st->m_current_turn));
-            Event nev{};
-            nev.m_pick_sector.m_seat = seat;
-            EventScheduler::schedule(1, FN, nev);
-            return;
-        }
-        plan.m_enemy = best_e;
-        plan.m_sector = U16_KEY_NULL;
-        plan.m_cities[0] = best_c;
-        plan.m_n = 1u;
-        if (!FightPipeEv::apply_plan(seat, plan)) {
-            Event nev{};
-            nev.m_pick_sector.m_seat = seat;
-            EventScheduler::schedule(1, FN, nev);
-            return;
-        }
+        LOG_FIGHT_PICK_SECTOR_STALL::LOG(SC_U32(seat), SC_U32(ax), SC_U32(ay), SC_U32(st->m_current_turn));
+        Event nev{};
+        nev.m_pick_sector.m_seat = seat;
+        EventScheduler::schedule(1, FN, nev);
+        return;
     }
     LOG_FIGHT_PICK_SECTOR::LOG(
         SC_U32(seat), SC_U32(FightPipeEv::sector(seat)), SC_U32(FightPipeEv::enemy(seat)),

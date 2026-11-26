@@ -888,25 +888,47 @@
         break;
     }
     case 79u: {
-        u16 jobs = 0;
-        u16 yield = 0;
-        if (LOG_CITY_JOB_FOOD::PARSE(s, &jobs, &yield)) {
+        unsigned pipe = 0;
+        unsigned seat = 0;
+        unsigned unit = 0;
+        unsigned x = 0;
+        unsigned y = 0;
+        unsigned nx = 0;
+        unsigned ny = 0;
+        unsigned terr = 0;
+        unsigned reach = 0;
+        unsigned step_r = 0;
+        unsigned turn = 0;
+        if (LOG_PATH_STEP_TILE::PARSE(s, &pipe, &seat, &unit, &x, &y, &nx, &ny, &terr, &reach, &step_r, &turn)) {
             cnt = cnt + 1u;
         }
         break;
     }
     case 80u: {
-        u16 jobs = 0;
-        u16 yield = 0;
-        if (LOG_CITY_JOB_PRODUCTION::PARSE(s, &jobs, &yield)) {
+        unsigned op = 0;
+        unsigned head = 0;
+        unsigned ox = 0;
+        unsigned oy = 0;
+        unsigned dx = 0;
+        unsigned dy = 0;
+        unsigned nx = 0;
+        unsigned ny = 0;
+        unsigned turn = 0;
+        if (LOG_CIRCUM_PATH::PARSE(s, &op, &head, &ox, &oy, &dx, &dy, &nx, &ny, &turn)) {
             cnt = cnt + 1u;
         }
         break;
     }
     case 81u: {
-        u16 jobs = 0;
-        u16 yield = 0;
-        if (LOG_CITY_JOB_COMMERCE::PARSE(s, &jobs, &yield)) {
+        unsigned pipe = 0;
+        unsigned seat = 0;
+        unsigned sx = 0;
+        unsigned sy = 0;
+        unsigned dx = 0;
+        unsigned dy = 0;
+        unsigned ok = 0;
+        unsigned turn = 0;
+        if (LOG_PATH_PACK::PARSE(s, &pipe, &seat, &sx, &sy, &dx, &dy, &ok, &turn)) {
             cnt = cnt + 1u;
         }
         break;
@@ -914,7 +936,7 @@
     case 82u: {
         u16 jobs = 0;
         u16 yield = 0;
-        if (LOG_CITY_JOB_CULTURE::PARSE(s, &jobs, &yield)) {
+        if (LOG_CITY_JOB_FOOD::PARSE(s, &jobs, &yield)) {
             cnt = cnt + 1u;
         }
         break;
@@ -922,7 +944,7 @@
     case 83u: {
         u16 jobs = 0;
         u16 yield = 0;
-        if (LOG_CITY_JOB_SCIENCE::PARSE(s, &jobs, &yield)) {
+        if (LOG_CITY_JOB_PRODUCTION::PARSE(s, &jobs, &yield)) {
             cnt = cnt + 1u;
         }
         break;
@@ -930,12 +952,36 @@
     case 84u: {
         u16 jobs = 0;
         u16 yield = 0;
-        if (LOG_CITY_JOB_RELIGION::PARSE(s, &jobs, &yield)) {
+        if (LOG_CITY_JOB_COMMERCE::PARSE(s, &jobs, &yield)) {
             cnt = cnt + 1u;
         }
         break;
     }
     case 85u: {
+        u16 jobs = 0;
+        u16 yield = 0;
+        if (LOG_CITY_JOB_CULTURE::PARSE(s, &jobs, &yield)) {
+            cnt = cnt + 1u;
+        }
+        break;
+    }
+    case 86u: {
+        u16 jobs = 0;
+        u16 yield = 0;
+        if (LOG_CITY_JOB_SCIENCE::PARSE(s, &jobs, &yield)) {
+            cnt = cnt + 1u;
+        }
+        break;
+    }
+    case 87u: {
+        u16 jobs = 0;
+        u16 yield = 0;
+        if (LOG_CITY_JOB_RELIGION::PARSE(s, &jobs, &yield)) {
+            cnt = cnt + 1u;
+        }
+        break;
+    }
+    case 88u: {
         u16 n = 0;
         i32 food = 0;
         i32 production = 0;
@@ -948,7 +994,7 @@
         }
         break;
     }
-    case 86u: {
+    case 89u: {
         u16 player = 0;
         u32 amount = 0;
         if (LOG_PLAYER_COMMERCE::PARSE(s, &player, &amount)) {
@@ -956,7 +1002,7 @@
         }
         break;
     }
-    case 87u: {
+    case 90u: {
         u16 player = 0;
         u32 amount = 0;
         if (LOG_PLAYER_COMMERCE_RAW::PARSE(s, &player, &amount)) {
@@ -964,7 +1010,7 @@
         }
         break;
     }
-    case 88u: {
+    case 91u: {
         u16 player = 0;
         u32 amount = 0;
         if (LOG_PLAYER_SCIENCE::PARSE(s, &player, &amount)) {
@@ -972,7 +1018,7 @@
         }
         break;
     }
-    case 89u: {
+    case 92u: {
         u16 player = 0;
         u16 perc = 0;
         if (LOG_PLAYER_RESEARCH_PERC::PARSE(s, &player, &perc)) {
@@ -980,7 +1026,7 @@
         }
         break;
     }
-    case 90u: {
+    case 93u: {
         u16 player = 0;
         u16 tech = 0;
         if (LOG_PLAYER_TECH_DISCOVER::PARSE(s, &player, &tech)) {
@@ -988,7 +1034,7 @@
         }
         break;
     }
-    case 91u: {
+    case 94u: {
         u16 seat = 0;
         u16 limit = 0;
         u16 civic = 0;
@@ -997,7 +1043,7 @@
         }
         break;
     }
-    case 92u: {
+    case 95u: {
         u16 owner = 0;
         u16 unit = 0;
         u16 x = 0;
@@ -1007,7 +1053,7 @@
         }
         break;
     }
-    case 93u: {
+    case 96u: {
         char tag[128];
         tag[0] = 0;
         if (LOG_ARMY_INFO::PARSE(s, tag, 128u)) {
@@ -1015,7 +1061,7 @@
         }
         break;
     }
-    case 94u: {
+    case 97u: {
         u16 player = 0;
         char info[128];
         info[0] = 0;
@@ -1026,7 +1072,7 @@
         }
         break;
     }
-    case 95u: {
+    case 98u: {
         unsigned turn = 0;
         char tag[128];
         tag[0] = 0;
@@ -1035,7 +1081,7 @@
         }
         break;
     }
-    case 96u: {
+    case 99u: {
         unsigned turn = 0;
         unsigned sz_b = 0;
         unsigned blk = 0;

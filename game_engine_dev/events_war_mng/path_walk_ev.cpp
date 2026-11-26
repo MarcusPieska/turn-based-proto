@@ -8,6 +8,8 @@
 #include "event_scheduler.h"
 #include "game_map_defs.h"
 #include "game_state.h"
+#include "generate_distance_p2p.h"
+#include "log_dbg.h"
 #include "resolve_path_stall.h"
 #include "unit_add_struct.h"
 #include "unit_add_vector_key.h"
@@ -26,6 +28,20 @@ static u16 s_lny = U16_KEY_NULL;
 static u8 s_lcsr = 0u;
 static u8 s_done = 0u;
 static u32 s_steps = 0u;
+
+static unsigned board_reach (const WalkP2P* board, u16 x, u16 y) {
+    if (board == nullptr || !board->ok()) {
+        return 2u;
+    }
+    const u16* tarr = board->turn();
+    const u16 bw = board->w();
+    const u16 bh = board->h();
+    if (tarr == nullptr || x >= bw || y >= bh) {
+        return 2u;
+    }
+    const u32 i = static_cast<u32>(y) * static_cast<u32>(bw) + static_cast<u32>(x);
+    return (tarr[i] != GenerateDistanceP2P::k_turn_sent) ? 1u : 0u;
+}
 
 static void top_mp (GameState& st, u16 unit_idx) {
     UnitAddStruct* u = st.m_units.get_unit_add(UnitAddKey::from_raw(unit_idx));
@@ -93,6 +109,13 @@ void PathWalkEv::on_event (const Event& ev) {
     const CanStepFail fail = UnitMovementMng::can_step_reason(*st, key, step.nx, step.ny, nullptr);
     if (fail != CanStepFail::Ok) {
         s_lcsr = static_cast<u8>(fail);
+        if (fail != CanStepFail::NoMp) {
+            LOG_PATH_STEP_TILE::LOG(
+                2u, 0u, SC_U32(unit_idx), SC_U32(x0), SC_U32(y0),
+                SC_U32(step.nx), SC_U32(step.ny), SC_U32(st->m_map.get_terrain(step.nx, step.ny)),
+                board_reach(s_board, step.nx, step.ny), SC_U32(static_cast<u8>(fail)),
+                SC_U32(st->m_current_turn));
+        }
         stall = stall + 1ull;
         Event walk{};
         walk.m_path_walk.m_unit = unit_idx;

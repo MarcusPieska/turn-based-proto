@@ -8,6 +8,7 @@
 #include "game_array_simple.h"
 #include "game_map_defs.h"
 #include "game_state.h"
+#include "log_dbg.h"
 #include "unit_add_struct.h"
 #include "unit_add_vector_key.h"
 #include "unit_movement_mng.h"
@@ -168,6 +169,8 @@ void CircumPathStall::resume (u16 head, u32 follow) {
     GameState* st = EventScheduler::state();
     if (st != nullptr) {
         top_mp(*st, head);
+        LOG_CIRCUM_PATH::LOG(
+            4u, SC_U32(head), 0u, 0u, 0u, 0u, 0u, 0u, SC_U32(st->m_current_turn));
     }
     if (follow == U32_KEY_NULL || !EventScheduler::ready()) {
         return;
@@ -408,6 +411,9 @@ void CircumPathStall::on_event (const Event& ev) {
         resume(head, follow);
         return;
     }
+    LOG_CIRCUM_PATH::LOG(
+        3u, SC_U32(head), SC_U32(ox), SC_U32(oy), SC_U32(dx), SC_U32(dy),
+        SC_U32(nx), SC_U32(ny), SC_U32(st->m_current_turn));
     Event nev = ev;
     if (steps >= 2u) {
         u8 nb = 0u;
@@ -441,8 +447,10 @@ bool CircumPathStall::peek (u16 head, u16 ox, u16 oy, u16 dx, u16 dy, CircumPeek
     if (st == nullptr || u == nullptr || u->m_x == U16_KEY_NULL) {
         return false;
     }
+    const unsigned turn = SC_U32(st->m_current_turn);
     u8 d_pack = 0u;
     if (!pack_from(ox, oy, dx, dy, &d_pack)) {
+        LOG_CIRCUM_PATH::LOG(0u, SC_U32(head), SC_U32(ox), SC_U32(oy), SC_U32(dx), SC_U32(dy), 0u, 0u, turn);
         return false;
     }
     const u16 hx = u->m_x;
@@ -458,6 +466,7 @@ bool CircumPathStall::peek (u16 head, u16 ox, u16 oy, u16 dx, u16 dy, CircumPeek
     const bool cw_ok = peek_dir(*st, head, hx, hy, ox, oy, dx, dy, 0u, &cw_b0, &cw_b1, &cw_b2, &cw_n);
     const bool ccw_ok = peek_dir(*st, head, hx, hy, ox, oy, dx, dy, 1u, &ccw_b0, &ccw_b1, &ccw_b2, &ccw_n);
     if (!cw_ok && !ccw_ok) {
+        LOG_CIRCUM_PATH::LOG(0u, SC_U32(head), SC_U32(ox), SC_U32(oy), SC_U32(dx), SC_U32(dy), 0u, 0u, turn);
         return false;
     }
     u8 use_ccw = 0u;
@@ -486,6 +495,7 @@ bool CircumPathStall::peek (u16 head, u16 ox, u16 oy, u16 dx, u16 dy, CircumPeek
     out->m_b1 = b1;
     out->m_b2 = b2;
     out->m_n = static_cast<u8>(n > 255u ? 255u : n);
+    LOG_CIRCUM_PATH::LOG(1u, SC_U32(head), SC_U32(ox), SC_U32(oy), SC_U32(dx), SC_U32(dy), 0u, 0u, turn);
     return true;
 }
 
@@ -493,8 +503,14 @@ void CircumPathStall::kick (u16 head, u16 ox, u16 oy, const CircumPeek& plan, u1
     if (!EventScheduler::ready() || head == U16_KEY_NULL || walk_fn == U16_KEY_NULL) {
         return;
     }
+    GameState* st = EventScheduler::state();
+    const unsigned turn = (st != nullptr) ? SC_U32(st->m_current_turn) : 0u;
+    u16 dx = 0u;
+    u16 dy = 0u;
+    (void)from_pack(ox, oy, plan.m_d, &dx, &dy);
     const u32 follow = EventScheduler::provision(walk_fn, walk);
     if (follow == U32_KEY_NULL) {
+        LOG_CIRCUM_PATH::LOG(5u, SC_U32(head), SC_U32(ox), SC_U32(oy), SC_U32(dx), SC_U32(dy), 0u, 0u, turn);
         EventScheduler::schedule(1, walk_fn, walk);
         return;
     }
@@ -511,8 +527,11 @@ void CircumPathStall::kick (u16 head, u16 ox, u16 oy, const CircumPeek& plan, u1
     ev.m_circum.m_pad = 0u;
     if (EventScheduler::schedule(0, FN, ev) == U32_KEY_NULL) {
         EventScheduler::drop(follow);
+        LOG_CIRCUM_PATH::LOG(5u, SC_U32(head), SC_U32(ox), SC_U32(oy), SC_U32(dx), SC_U32(dy), 0u, 0u, turn);
         EventScheduler::schedule(1, walk_fn, walk);
+        return;
     }
+    LOG_CIRCUM_PATH::LOG(2u, SC_U32(head), SC_U32(ox), SC_U32(oy), SC_U32(dx), SC_U32(dy), 0u, 0u, turn);
 }
 
 //================================================================================================================================

@@ -24,7 +24,7 @@
 //
 //================================================================================================================================
 
-static const u16 LOG_NEED_N = 97u;
+static const u16 LOG_NEED_N = 100u;
 
 struct LogNeedMask {
     u8 m_new_turn;
@@ -106,6 +106,9 @@ struct LogNeedMask {
     u8 m_fight_rejoin;
     u8 m_fight_walk_stall;
     u8 m_front_walk_stall;
+    u8 m_path_step_tile;
+    u8 m_circum_path;
+    u8 m_path_pack;
     u8 m_city_job_food;
     u8 m_city_job_production;
     u8 m_city_job_commerce;
@@ -214,6 +217,9 @@ inline LogNeedMask::LogNeedMask ()
       m_fight_rejoin(0),
       m_fight_walk_stall(0),
       m_front_walk_stall(0),
+      m_path_step_tile(0),
+      m_circum_path(0),
+      m_path_pack(0),
       m_city_job_food(0),
       m_city_job_production(0),
       m_city_job_commerce(0),
@@ -337,6 +343,9 @@ inline cstr LogNeedMask::nm (u16 i) {
         "FightRejoin",
         "FightWalkStall",
         "FrontWalkStall",
+        "PathStepTile",
+        "CircumPath",
+        "PathPack",
         "CityJobFood",
         "CityJobProduction",
         "CityJobCommerce",
@@ -755,6 +764,21 @@ inline bool LogNeedMask::on (u16 i) {
         0u,
 #endif
 #if defined(LOG_DBG_SO_BUILD) || defined(LOG_DBG_FORCE_ALL) || (defined(LOG_DBG_ENABLE) && defined(ENABLED_LOG_FRONT_WALK_STALL))
+        1u,
+#else
+        0u,
+#endif
+#if defined(LOG_DBG_SO_BUILD) || defined(LOG_DBG_FORCE_ALL) || (defined(LOG_DBG_ENABLE) && defined(ENABLED_LOG_PATH_STEP_TILE))
+        1u,
+#else
+        0u,
+#endif
+#if defined(LOG_DBG_SO_BUILD) || defined(LOG_DBG_FORCE_ALL) || (defined(LOG_DBG_ENABLE) && defined(ENABLED_LOG_CIRCUM_PATH))
+        1u,
+#else
+        0u,
+#endif
+#if defined(LOG_DBG_SO_BUILD) || defined(LOG_DBG_FORCE_ALL) || (defined(LOG_DBG_ENABLE) && defined(ENABLED_LOG_PATH_PACK))
         1u,
 #else
         0u,

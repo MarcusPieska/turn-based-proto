@@ -25,6 +25,20 @@ u16 FightPipeEv::s_n = 0u;
 GameState* FightPipeEv::s_st = nullptr;
 
 namespace {
+static unsigned board_reach (const WalkP2P* board, u16 x, u16 y) {
+    if (board == nullptr || !board->ok()) {
+        return 2u;
+    }
+    const u16* tarr = board->turn();
+    const u16 bw = board->w();
+    const u16 bh = board->h();
+    if (tarr == nullptr || x >= bw || y >= bh) {
+        return 2u;
+    }
+    const u32 i = static_cast<u32>(y) * static_cast<u32>(bw) + static_cast<u32>(x);
+    return (tarr[i] != GenerateDistanceP2P::k_turn_sent) ? 1u : 0u;
+}
+
 cstr knm (u8 k) {
     switch (k) {
     case 0u: return "no_board";
@@ -355,6 +369,9 @@ bool FightPipeEv::pack_march (GameState& st, u16 seat, u16 dx, u16 dy) {
                 sl.m_dy = dy;
                 sl.m_via_spg = 0u;
                 sl.m_march = true;
+                LOG_PATH_PACK::LOG(
+                    1u, SC_U32(seat), SC_U32(u->m_x), SC_U32(u->m_y), SC_U32(dx), SC_U32(dy), 1u,
+                    SC_U32(st.m_current_turn));
                 return true;
             }
         }
@@ -363,6 +380,9 @@ bool FightPipeEv::pack_march (GameState& st, u16 seat, u16 dx, u16 dy) {
     SectorPathGradients* spg = SectorPathGradients::pool_acq(&slot);
     if (spg == nullptr || slot == U16_KEY_NULL) {
         sl.m_march = false;
+        LOG_PATH_PACK::LOG(
+            1u, SC_U32(seat), SC_U32(u->m_x), SC_U32(u->m_y), SC_U32(dx), SC_U32(dy), 0u,
+            SC_U32(st.m_current_turn));
         return false;
     }
     bool packed = false;
@@ -384,6 +404,9 @@ bool FightPipeEv::pack_march (GameState& st, u16 seat, u16 dx, u16 dy) {
             spg->release(slot);
         }
         sl.m_march = false;
+        LOG_PATH_PACK::LOG(
+            1u, SC_U32(seat), SC_U32(u->m_x), SC_U32(u->m_y), SC_U32(dx), SC_U32(dy), 0u,
+            SC_U32(st.m_current_turn));
         return false;
     }
     sl.m_spg = spg;
@@ -392,6 +415,9 @@ bool FightPipeEv::pack_march (GameState& st, u16 seat, u16 dx, u16 dy) {
     sl.m_dy = dy;
     sl.m_via_spg = 1u;
     sl.m_march = true;
+    LOG_PATH_PACK::LOG(
+        1u, SC_U32(seat), SC_U32(u->m_x), SC_U32(u->m_y), SC_U32(dx), SC_U32(dy), 1u,
+        SC_U32(st.m_current_turn));
     return true;
 }
 
@@ -506,6 +532,11 @@ bool FightPipeEv::step_march (GameState& st, u16 seat) {
                     SC_U32(sl.m_dx), SC_U32(sl.m_dy), 3u, knm(3u), SC_U32(pr), pnm(pr), SC_U32(sr), snm(sr),
                     static_cast<int>(u->m_mvt_points), static_cast<int>(gmin), static_cast<int>(cost_now),
                     SC_U32(st.m_current_turn));
+                const unsigned reach = (sl.m_via_spg != 0u) ? 2u : board_reach(sl.m_board, step.nx, step.ny);
+                LOG_PATH_STEP_TILE::LOG(
+                    1u, SC_U32(seat), SC_U32(sl.m_army), SC_U32(ux), SC_U32(uy),
+                    SC_U32(step.nx), SC_U32(step.ny), SC_U32(st.m_map.get_terrain(step.nx, step.ny)),
+                    reach, SC_U32(sr), SC_U32(st.m_current_turn));
                 LOG_WAR_MUSTER_CAN_STEP_FAIL::LOG(
                     SC_U32(seat), SC_U32(key.value()), SC_U32(sr),
                     SC_U32(ux), SC_U32(uy), SC_U32(step.nx), SC_U32(step.ny),

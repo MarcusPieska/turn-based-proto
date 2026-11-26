@@ -607,6 +607,12 @@ static bool run_gen (
     BktQ b;
     u32* reach = nullptr;
     u32 reach_n = 0u;
+    for (u32 i = 0; i < tile_n; ++i) {
+        turn[i] = k_turn_sent;
+        rem[i] = rem_enc(0);
+        fin_turn[i] = k_turn_sent;
+        fin_rem[i] = 0u;
+    }
     if (use_own_reach(acc.mode)) {
         reach = new u32[tile_n];
         if (reach == nullptr) {
@@ -618,26 +624,8 @@ static bool run_gen (
             return false;
         }
         bkt_init_own_reach(b, heads, nxt, prv, in_q, q_turn, q_rem, reach, reach_n);
-        for (u32 i = 0; i < reach_n; ++i) {
-            const u32 vi = reach[i];
-            turn[vi] = k_turn_sent;
-            rem[vi] = rem_enc(0);
-            fin_turn[vi] = k_turn_sent;
-            fin_rem[vi] = 0u;
-        }
     } else {
         bkt_init(b, heads, nxt, prv, in_q, q_turn, q_rem, tile_n);
-        for (u32 i = 0; i < tile_n; ++i) {
-            const u16 mx = static_cast<u16>(i % static_cast<u32>(w));
-            const u16 my = static_cast<u16>(i / static_cast<u32>(w));
-            if (!acc_open(s, mx, my, acc)) {
-                continue;
-            }
-            turn[i] = k_turn_sent;
-            rem[i] = rem_enc(0);
-            fin_turn[i] = k_turn_sent;
-            fin_rem[i] = 0u;
-        }
     }
     turn[dst_i] = 0u;
     rem[dst_i] = rem_enc(k_mp);
@@ -650,22 +638,9 @@ static bool run_gen (
     const bool ok = flood(
         s, w, h, src_i, have_src, k_mp, k_min, turn, rem, b, fin_turn, fin_rem, acc, out_max);
     if (!ok) {
-        if (reach != nullptr) {
-            for (u32 i = 0; i < reach_n; ++i) {
-                const u32 vi = reach[i];
-                turn[vi] = k_turn_sent;
-                rem[vi] = rem_enc(0);
-            }
-        } else {
-            for (u32 i = 0; i < tile_n; ++i) {
-                const u16 mx = static_cast<u16>(i % static_cast<u32>(w));
-                const u16 my = static_cast<u16>(i / static_cast<u32>(w));
-                if (!acc_open(s, mx, my, acc)) {
-                    continue;
-                }
-                turn[i] = k_turn_sent;
-                rem[i] = rem_enc(0);
-            }
+        for (u32 i = 0; i < tile_n; ++i) {
+            turn[i] = k_turn_sent;
+            rem[i] = rem_enc(0);
         }
         *out_max = 0;
     }
