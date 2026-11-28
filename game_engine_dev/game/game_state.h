@@ -64,7 +64,7 @@ enum class AiUnits : u8 {
 
 class PlayerState {
 public:
-    static constexpr float k_land_army_sup_fac = 1.0f; // Global free-support multiplier for army role builds
+    static constexpr float k_land_army_sup_fac = 2.0f; // Global free-support multiplier for army role builds
 
     PlayerState () {
         for (u16 i = 0; i < static_cast<u16>(SETTLER_MISSION_SLOTS); ++i) {

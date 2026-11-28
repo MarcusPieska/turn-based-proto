@@ -28,7 +28,7 @@ enum class TileEntryRes : u8 {
 //
 //  Resolves foreign units blocking a step (CanStepFail::Entry). Prefer capture of capturable
 //  stacks; unarmed foes are expelled to their capital as singleton groups. Armed city tiles in the
-//  active fight sector go through bind_city_atk (mock then assault); other armed cases stay TODO.
+//  active fight sector go through bind_city_atk (retarget + AssessSiege pipe); other armed cases stay TODO.
 //  bind_state wires the active GameState.
 //
 //================================================================================================================================

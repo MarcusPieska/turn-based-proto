@@ -90,51 +90,47 @@ TileEntryRes fight_city_entry_atk (u16 self_seat, u16 unit_idx, u16 x, u16 y, u1
             SC_U32(static_cast<u8>(TileEntryRes::BlockRemains)), SC_U32(st->m_current_turn));
         return TileEntryRes::BlockRemains;
     }
-    MockMusterSiege mock;
-    const UnitAddKey heads[1] = { UnitAddKey::from_raw(unit_idx) };
-    MockSiegeRslt mr = {};
-    if (!mock.collect_grps(*st, self_seat, heads, 1u) || !mock.ok()
-        || !mock.siege(*st, x, y, &mr) || !mr.m_taken) {
-        // TODO: city in sector but not able to take per mock.
+    if (!FightPipeEv::ok(self_seat) || FightPipeEv::army(self_seat) != unit_idx) {
+        // TODO: units only / non-fight army entry on a city.
         LOG_WAR_TILE_ENTRY_RESOLVE::LOG(
             SC_U32(self_seat), SC_U32(unit_idx), SC_U32(x), SC_U32(y), 2u,
             SC_U32(static_cast<u8>(TileEntryRes::BlockRemains)), SC_U32(st->m_current_turn));
         return TileEntryRes::BlockRemains;
     }
-    UnitAddKey head = UnitAddKey::from_raw(unit_idx);
-#if defined(LUCKY_SEAT_INSTANT_COMBAT_WIN)
-    claim_city(*st, self_seat, x, y);
-    if (FightPipeEv::ok(self_seat) && FightPipeEv::army(self_seat) == unit_idx) {
-        FightPipeEv::set_army(self_seat, head.value());
+    u16 cidx = U16_KEY_NULL;
+    const u16 cn = st->m_cities.get_city_count();
+    for (u16 i = 0; i < cn; ++i) {
+        const City* c = st->m_cities.get_city(i);
+        if (c != nullptr && c->get_x() == x && c->get_y() == y) {
+            cidx = i;
+            break;
+        }
     }
-    LOG_WAR_TILE_ENTRY_RESOLVE::LOG(
-        SC_U32(self_seat), SC_U32(unit_idx), SC_U32(x), SC_U32(y), 2u,
-        SC_U32(static_cast<u8>(TileEntryRes::Cleared)), SC_U32(st->m_current_turn));
-    return TileEntryRes::Cleared;
-#endif
-    const CityAttackResult ar = CityAttackManager::assault(*st, &head, x, y);
-    u16 nh = U16_KEY_NULL;
-    if (ar.m_occupy.is_valid()) {
-        nh = ar.m_occupy.value();
-    } else if (ar.m_stay.is_valid()) {
-        nh = ar.m_stay.value();
-    } else if (head.is_valid()) {
-        nh = head.value();
-    }
-    if (FightPipeEv::ok(self_seat) && FightPipeEv::army(self_seat) == unit_idx && nh != U16_KEY_NULL) {
-        FightPipeEv::set_army(self_seat, nh);
-    }
-    if (ar.m_r != CityAssault::Ok) {
+    if (cidx == U16_KEY_NULL || !FightPipeEv::set_city(*st, self_seat, cidx)) {
         LOG_WAR_TILE_ENTRY_RESOLVE::LOG(
             SC_U32(self_seat), SC_U32(unit_idx), SC_U32(x), SC_U32(y), 2u,
             SC_U32(static_cast<u8>(TileEntryRes::BlockRemains)), SC_U32(st->m_current_turn));
         return TileEntryRes::BlockRemains;
     }
-    claim_city(*st, self_seat, x, y);
+    FightPipeEv::drop_march(self_seat);
+    const u16 foe = FightPipeEv::enemy(self_seat);
+    if (foe == U16_KEY_NULL) {
+        LOG_WAR_TILE_ENTRY_RESOLVE::LOG(
+            SC_U32(self_seat), SC_U32(unit_idx), SC_U32(x), SC_U32(y), 2u,
+            SC_U32(static_cast<u8>(TileEntryRes::BlockRemains)), SC_U32(st->m_current_turn));
+        return TileEntryRes::BlockRemains;
+    }
+    const CivRel rel = st->m_civ_relations.get(CivStaticDataKey::from_raw(self_seat), CivStaticDataKey::from_raw(foe));
+    if (!FightPipeEv::at_war(self_seat) && rel != CivRel::CIV_REL_WAR) {
+        DeclareWar::kick(self_seat);
+    } else {
+        FightPipeEv::set_at_war(self_seat, true);
+        AssessSiege::kick(self_seat);
+    }
     LOG_WAR_TILE_ENTRY_RESOLVE::LOG(
         SC_U32(self_seat), SC_U32(unit_idx), SC_U32(x), SC_U32(y), 2u,
-        SC_U32(static_cast<u8>(TileEntryRes::Cleared)), SC_U32(st->m_current_turn));
-    return TileEntryRes::Cleared;
+        SC_U32(static_cast<u8>(TileEntryRes::BlockRemains)), SC_U32(st->m_current_turn));
+    return TileEntryRes::BlockRemains;
 }
 
 //================================================================================================================================
@@ -434,7 +430,8 @@ void AssessSiege::on_event (const Event& ev) {
     bool can = false;
     if (mock.army_n() < k_siege_min) {
         can = false;
-    } else if (mock.army_n() >= k_siege_army || mock.barrage_n(*st) >= k_siege_barrage) {
+    } else if ((mock.army_n() >= k_siege_army || mock.barrage_n(*st) >= k_siege_barrage)
+        && mock.attack_n(*st) >= k_siege_barrage) {
         can = true;
     } else {
         MockSiegeRslt mr = {};
@@ -583,6 +580,9 @@ void MarchArmy::on_event (const Event& ev) {
                 if (UnitMovementMng::can_step(*st, UnitAddKey::from_raw(hd), ox, oy, nullptr)) {
                     (void)UnitMovementMng::apply_step(*st, UnitAddKey::from_raw(hd), ox, oy);
                     GroupMpRefill::ahead(hd, 1u, FN, walk);
+                    return;
+                }
+                if (FightPipeEv::city_x(seat) == ox && FightPipeEv::city_y(seat) == oy) {
                     return;
                 }
             }

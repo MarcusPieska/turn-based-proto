@@ -49,6 +49,7 @@ public:
     u16 army_n () const;
     u16 army_live () const;
     u16 barrage_n (GameState& s) const; // Count canBarrage units; caches by type for this call
+    u16 attack_n (GameState& s) const; // Count canAttack units; caches by type for this call
     u16 seat () const;
     bool ok () const;
 

@@ -15,7 +15,8 @@ class RuntimeStatics;
 //================================================================================================================================
 //
 //  Per lucky seat / save: land-army empire totals (+ canBarrage), the m_in_army/m_in_campaign
-//  subset (+ canBarrage), and units on the muster/capital tile (+ canBarrage). Counts group tails.
+//  subset (+ canBarrage), and units on the first owned city tile (muster proxy; m_muster_city is
+//  not always present in older player saves). No group double-count.
 //
 //================================================================================================================================
 

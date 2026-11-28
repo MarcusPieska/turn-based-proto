@@ -82,35 +82,6 @@ static bool seat_cap_xy (const CityArray& cities, u16 seat, u16* ox, u16* oy) {
     return false;
 }
 
-static void add_cap_grp (
-    const UnitAddVector& units,
-    const RuntimeStatics& st,
-    u16 typ_n,
-    const UnitAddStruct* head,
-    u32* cap,
-    u32* cap_arty) {
-    if (head == nullptr || cap == nullptr || cap_arty == nullptr) {
-        return;
-    }
-    u16 cur = static_cast<u16>(head->m_next_unit_in_group);
-    while (cur != U16_KEY_NULL) {
-        const UnitAddStruct* u = units.get_unit_add(UnitAddKey::from_raw(cur));
-        if (u == nullptr || u->m_health == 0u) {
-            break;
-        }
-        if (u->m_unit_typ_idx < typ_n) {
-            const u16 ut = st.unit().get_item(UnitStaticDataKey::from_raw(u->m_unit_typ_idx)).type;
-            if (UnitUtilityHelper::is_type_for_land_army(ut)) {
-                *cap = *cap + 1u;
-                if (can_br(st, u->m_unit_typ_idx)) {
-                    *cap_arty = *cap_arty + 1u;
-                }
-            }
-        }
-        cur = static_cast<u16>(u->m_next_unit_in_group);
-    }
-}
-
 //================================================================================================================================
 //=> - LuckyArmyFieldSaveTimelineMng -
 //================================================================================================================================
@@ -292,7 +263,6 @@ bool LuckyArmyFieldSaveTimelineMng::fill (const EvalPaths& paths, const RuntimeS
                 if (br) {
                     m_cap_arty[ix] = m_cap_arty[ix] + 1u;
                 }
-                add_cap_grp(units, st, typ_n, u, &m_cap[ix], &m_cap_arty[ix]);
             }
         }
     }

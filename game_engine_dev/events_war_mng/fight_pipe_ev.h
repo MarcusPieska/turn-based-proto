@@ -39,6 +39,7 @@ public:
 
     static bool apply_plan (u16 seat, const WarTargetPlan& plan);
     static bool next_city (GameState& st, u16 seat, u16* out_idx, u16* ox, u16* oy);
+    static bool set_city (GameState& st, u16 seat, u16 cidx);
     static void note_bad_city (u16 seat, u16 city);
     static void note_bad_enemy (u16 seat, u16 foe);
     static bool city_bad (u16 seat, u16 city);

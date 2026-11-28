@@ -330,6 +330,29 @@ bool FightPipeEv::next_city (GameState& st, u16 seat, u16* out_idx, u16* ox, u16
     return false;
 }
 
+bool FightPipeEv::set_city (GameState& st, u16 seat, u16 cidx) {
+    if (!ok(seat) || cidx == U16_KEY_NULL) {
+        return false;
+    }
+    City* c = st.m_cities.get_city(cidx);
+    if (c == nullptr) {
+        return false;
+    }
+    const u16 own = c->get_owner();
+    if (own == seat || own >= st.m_player_n) {
+        return false;
+    }
+    Slot& sl = s_slots[seat];
+    if (sl.m_enemy != own) {
+        sl.m_at_war = 0u;
+        sl.m_enemy = own;
+    }
+    sl.m_city = cidx;
+    sl.m_tx = c->get_x();
+    sl.m_ty = c->get_y();
+    return true;
+}
+
 u16 FightPipeEv::city_idx (u16 seat) {
     return ok(seat) ? s_slots[seat].m_city : U16_KEY_NULL;
 }
