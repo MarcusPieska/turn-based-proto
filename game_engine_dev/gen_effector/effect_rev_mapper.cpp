@@ -20,7 +20,7 @@ static u16 src_building () {
 }
 
 static u16 src_small_wonder () {
-    return static_cast<u16>(ITEM_REQ_TYPE_BUILDING + 1);
+    return ITEM_REQ_TYPE_SMALL_WONDER;
 }
 
 static u16 src_tech () {
@@ -28,7 +28,7 @@ static u16 src_tech () {
 }
 
 static u16 src_wonder () {
-    return static_cast<u16>(ITEM_REQ_TYPE_BUILDING + 2);
+    return ITEM_REQ_TYPE_WONDER;
 }
 
 static void set_row (EffectMapStruct& row, u16 tp, u16 idx, const ItemEffectStruct& fx) {

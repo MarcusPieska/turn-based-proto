@@ -5,7 +5,7 @@
 #include "worker_turn_handler.h"
 #include "assert_log.h"
 #include "city.h"
-#include "city_border.h"
+#include "flood_border_claim.h"
 #include "city_connector.h"
 #include "city_tile_manager.h"
 #include "circular_tile_areas.h"
@@ -274,7 +274,7 @@ static void claim_fort_disc (GameState& state, u16 city_idx, u16 x, u16 y) {
     if (city == nullptr || city->get_owner() == U16_KEY_NULL) {
         return;
     }
-    CityBorder::claim_disc(x, y, 3u, static_cast<u8>(city->get_owner()));
+    FloodBorderClaim::claim_disc(x, y, 3u, static_cast<u8>(city->get_owner()));
 }
 
 static bool fort_tile_cand (

@@ -151,7 +151,7 @@ static void test_orderings () {
     note_result(ind == static_cast<u16>(Civic::Artisan_Statutes), "Industrious picks Artisan Statutes");
     note_result(sci == static_cast<u16>(Civic::Scribal_Schools), "Scientific picks Scribal Schools");
     note_result(mil == static_cast<u16>(Civic::Warrior_Bands), "Militaristic picks Warrior Bands");
-    note_result(ag == static_cast<u16>(Civic::Communal_Labor), "Agricultural picks Communal Labor");
+    note_result(ag == static_cast<u16>(Civic::Market_Rights), "Agricultural picks Market Rights");
 
     BitArrayCL avail_rel(n);
     avail_rel.set_bit(static_cast<u32>(Civic::Clan_Bonds));

@@ -144,6 +144,10 @@ cstr PathMng::get_path_to_unit_roles () const {
     return m_path_unit_roles;
 }
 
+cstr PathMng::get_path_to_city_roles () const {
+    return m_path_city_roles;
+}
+
 cstr PathMng::get_path_to_unit_types () const {
     return m_path_unit_types;
 }
@@ -232,6 +236,7 @@ void PathMng::build_paths () {
     join_path(m_path_techs, PATH_MNG_PATH_N, m_path_offset, "game_config.techs");
     join_path(m_path_unit_actions, PATH_MNG_PATH_N, m_path_offset, "game_config.unit_actions");
     join_path(m_path_unit_roles, PATH_MNG_PATH_N, m_path_offset, "game_config.unit_roles");
+    join_path(m_path_city_roles, PATH_MNG_PATH_N, m_path_offset, "game_config.city_roles");
     join_path(m_path_unit_types, PATH_MNG_PATH_N, m_path_offset, "game_config.unit_types");
     join_path(m_path_unit_domains, PATH_MNG_PATH_N, m_path_offset, "game_config.unit_domains");
     join_path(m_path_unit_levels, PATH_MNG_PATH_N, m_path_offset, "game_config.unit_levels");
@@ -328,6 +333,10 @@ void PathMng::validate_paths_or_exit () const {
     }
     if (!does_file_exist(m_path_unit_roles)) {
         printf("ERROR: Missing file: %s\n", m_path_unit_roles);
+        ++error_count;
+    }
+    if (!does_file_exist(m_path_city_roles)) {
+        printf("ERROR: Missing file: %s\n", m_path_city_roles);
         ++error_count;
     }
     if (!does_file_exist(m_path_unit_types)) {

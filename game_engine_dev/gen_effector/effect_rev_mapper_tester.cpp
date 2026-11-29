@@ -20,8 +20,8 @@ typedef const char* cstr;
 cstr get_prereq_label (u16 prereq_type) {
     if (prereq_type == ITEM_REQ_TYPE_BUILDING) return "building";
     if (prereq_type == ITEM_REQ_TYPE_TECH) return "tech";
-    if (prereq_type == ITEM_REQ_TYPE_BUILDING + 1) return "small_wonder";
-    if (prereq_type == ITEM_REQ_TYPE_BUILDING + 2) return "wonder";
+    if (prereq_type == ITEM_REQ_TYPE_SMALL_WONDER) return "small_wonder";
+    if (prereq_type == ITEM_REQ_TYPE_WONDER) return "wonder";
     return "unknown";
 }
 
@@ -36,12 +36,12 @@ cstr get_prereq_name (const StaticParsingManager& mgr, u16 prereq_type, u16 prer
         if (a != nullptr && prereq_idx < mgr.get_tech_count()) return a[prereq_idx].name.c_str();
         return "?";
     }
-    if (prereq_type == ITEM_REQ_TYPE_BUILDING + 1) {
+    if (prereq_type == ITEM_REQ_TYPE_SMALL_WONDER) {
         const SmallWonderStaticDataStruct* a = mgr.get_small_wonder_data();
         if (a != nullptr && prereq_idx < mgr.get_small_wonder_count()) return a[prereq_idx].name.c_str();
         return "?";
     }
-    if (prereq_type == ITEM_REQ_TYPE_BUILDING + 2) {
+    if (prereq_type == ITEM_REQ_TYPE_WONDER) {
         const WonderStaticDataStruct* a = mgr.get_wonder_data();
         if (a != nullptr && prereq_idx < mgr.get_wonder_count()) return a[prereq_idx].name.c_str();
         return "?";

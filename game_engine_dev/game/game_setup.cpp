@@ -27,9 +27,11 @@
 #include "tile_imp_helper.h"
 #include "worker_guidance.h"
 #include "city_tile_manager.h"
-#include "city_border.h"
+#include "flood_border_claim.h"
 #include "building_trait_orderings.h"
 #include "city_job_trait_orderings.h"
+#include "city_role_small_wonder_map.h"
+#include "city_role_trait_orderings.h"
 #include "civic_trait_orderings.h"
 #include "job_count_array.h"
 #include "tech_trait_orderings.h"
@@ -355,12 +357,20 @@ bool GameSetup::init_players (GameState* state, u16 player_n, u16 small_wonder_n
         seats[i].m_civics_adopted = nullptr;
         seats[i].m_tech_age = nullptr;
         seats[i].m_small_wonder_city = nullptr;
+        seats[i].m_small_wonder_plan = nullptr;
+        seats[i].m_city_roles = nullptr;
+        seats[i].m_city_role_n = 0;
+        seats[i].m_city_role_cap = 0;
         GAME_EXPECT(TechAgeMng::ready(), "GameSetup init_players TechAgeMng");
         seats[i].m_tech_age = new TechAgeMng();
         if (seats[i].m_tech_age == nullptr) {
             for (u16 j = 0; j <= i; ++j) {
                 delete[] seats[j].m_small_wonder_city;
                 seats[j].m_small_wonder_city = nullptr;
+                delete[] seats[j].m_small_wonder_plan;
+                seats[j].m_small_wonder_plan = nullptr;
+                delete[] seats[j].m_city_roles;
+                seats[j].m_city_roles = nullptr;
                 delete seats[j].m_explored_overlay;
                 seats[j].m_explored_overlay = nullptr;
                 delete seats[j].m_tech_age;
@@ -374,6 +384,10 @@ bool GameSetup::init_players (GameState* state, u16 player_n, u16 small_wonder_n
             for (u16 j = 0; j <= i; ++j) {
                 delete[] seats[j].m_small_wonder_city;
                 seats[j].m_small_wonder_city = nullptr;
+                delete[] seats[j].m_small_wonder_plan;
+                seats[j].m_small_wonder_plan = nullptr;
+                delete[] seats[j].m_city_roles;
+                seats[j].m_city_roles = nullptr;
                 delete seats[j].m_explored_overlay;
                 seats[j].m_explored_overlay = nullptr;
                 delete seats[j].m_tech_age;
@@ -385,10 +399,15 @@ bool GameSetup::init_players (GameState* state, u16 player_n, u16 small_wonder_n
         }
         if (small_wonder_n > 0) {
             seats[i].m_small_wonder_city = new u16[small_wonder_n];
-            if (seats[i].m_small_wonder_city == nullptr) {
+            seats[i].m_small_wonder_plan = new u16[small_wonder_n];
+            if (seats[i].m_small_wonder_city == nullptr || seats[i].m_small_wonder_plan == nullptr) {
                 for (u16 j = 0; j <= i; ++j) {
                     delete[] seats[j].m_small_wonder_city;
                     seats[j].m_small_wonder_city = nullptr;
+                    delete[] seats[j].m_small_wonder_plan;
+                    seats[j].m_small_wonder_plan = nullptr;
+                    delete[] seats[j].m_city_roles;
+                    seats[j].m_city_roles = nullptr;
                     delete seats[j].m_explored_overlay;
                     seats[j].m_explored_overlay = nullptr;
                     delete seats[j].m_tech_age;
@@ -400,12 +419,46 @@ bool GameSetup::init_players (GameState* state, u16 player_n, u16 small_wonder_n
             }
             for (u16 j = 0; j < small_wonder_n; ++j) {
                 seats[i].m_small_wonder_city[j] = U16_KEY_NULL;
+                seats[i].m_small_wonder_plan[j] = U16_KEY_NULL;
+            }
+        }
+        {
+            const u16 role_n = (g_rt_statics != nullptr) ? g_rt_statics->city_role().get_item_count() : 0u;
+            if (role_n > 0) {
+                seats[i].m_city_roles = new CityRoleAssign[role_n];
+                if (seats[i].m_city_roles == nullptr) {
+                    for (u16 j = 0; j <= i; ++j) {
+                        delete[] seats[j].m_small_wonder_city;
+                        seats[j].m_small_wonder_city = nullptr;
+                        delete[] seats[j].m_small_wonder_plan;
+                        seats[j].m_small_wonder_plan = nullptr;
+                        delete[] seats[j].m_city_roles;
+                        seats[j].m_city_roles = nullptr;
+                        delete seats[j].m_explored_overlay;
+                        seats[j].m_explored_overlay = nullptr;
+                        delete seats[j].m_tech_age;
+                        seats[j].m_tech_age = nullptr;
+                        seats[j].m_res_ledger.clear();
+                    }
+                    delete[] seats;
+                    return false;
+                }
+                seats[i].m_city_role_cap = role_n;
+                seats[i].m_city_role_n = 0;
+                for (u16 r = 0; r < role_n; ++r) {
+                    seats[i].m_city_roles[r].m_role = U16_KEY_NULL;
+                    seats[i].m_city_roles[r].m_city = U16_KEY_NULL;
+                }
             }
         }
         if (seats[i].m_explored_overlay == nullptr || seats[i].m_explored_overlay->width() == 0) {
             for (u16 j = 0; j <= i; ++j) {
                 delete[] seats[j].m_small_wonder_city;
                 seats[j].m_small_wonder_city = nullptr;
+                delete[] seats[j].m_small_wonder_plan;
+                seats[j].m_small_wonder_plan = nullptr;
+                delete[] seats[j].m_city_roles;
+                seats[j].m_city_roles = nullptr;
                 delete seats[j].m_explored_overlay;
                 seats[j].m_explored_overlay = nullptr;
                 delete seats[j].m_tech_age;
@@ -523,13 +576,21 @@ bool GameSetup::finish_with_starts (GameState* state, const SpgPickCoords& start
         state->clear();
         return false;
     }
+    if (!CityRoleTraitOrderings::begin(g_rt_statics->city_role(), g_rt_statics->trait_affinity_map())) {
+        state->clear();
+        return false;
+    }
+    if (!CityRoleSmallWonderMap::begin(g_rt_statics->city_role(), g_rt_statics->small_wonder())) {
+        state->clear();
+        return false;
+    }
     if (!JobCountArray::setup(*g_rt_statics)) {
         state->clear();
         return false;
     }
     TileYields::bind_map(&state->m_map);
     TileWorking::bind_map(&state->m_map);
-    CityBorder::bind_map(&state->m_map);
+    FloodBorderClaim::bind_map(&state->m_map);
     CityTileManager::bind_cities(&state->m_cities);
     WorkerGuidance::bind_statics(g_rt_statics);
     WorkerGuidance::bind_map(&state->m_map);

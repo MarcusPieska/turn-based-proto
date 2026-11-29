@@ -91,6 +91,12 @@ u16 get_req_limit_for_type (const RuntimeStatics& s, u8 req_type) {
     if (req_type == ITEM_REQ_TYPE_CIV_TRAIT) {
         return s.civ_trait().get_item_count();
     }
+    if (req_type == ITEM_REQ_TYPE_SMALL_WONDER) {
+        return s.small_wonder().get_item_count();
+    }
+    if (req_type == ITEM_REQ_TYPE_WONDER) {
+        return s.wonder().get_item_count();
+    }
     return 0;
 }
 

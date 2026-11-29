@@ -103,8 +103,12 @@ u16 CivTraitAffinity::rank_of (CivTrait owner, CivTrait target) {
     return static_cast<u16>(k_n - 1u);
 }
 
+u16 CivTraitAffinity::ring_dist (CivTrait a, CivTrait b) {
+    return circ_dist(ring_idx(a), ring_idx(b));
+}
+
 i8 CivTraitAffinity::affinity (CivTrait owner, CivTrait target) {
-    const u16 d = circ_dist(ring_idx(owner), ring_idx(target));
+    const u16 d = ring_dist(owner, target);
     if (d == 0) {
         return 6;
     }

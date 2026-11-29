@@ -155,7 +155,7 @@ void CivicAdoptHelper::fill (GameState& st, u16 seat) {
             return;
         }
         fill_available(available, ps, rst);
-        const u16 pick = CivicTraitOrderings::pick(available, static_cast<u16>(trait));
+        const u16 pick = CivicTraitOrderings::pick(available, static_cast<u16>(trait), ps.m_lucky != 0u);
         if (pick == U16_KEY_NULL) {
             return;
         }

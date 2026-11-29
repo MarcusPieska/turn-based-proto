@@ -130,7 +130,7 @@ static void test_orderings () {
             const u16 j = CityJobTraitOrderings::at(ti, s);
             std::printf("  %2u. %2u %s (base=%u)\n",
                 (unsigned)s, (unsigned)j, job_name(j),
-                (unsigned)CityJobTraitAttribution::base(j));
+                (unsigned)CityJobTraitAttribution::base(j, trait));
         }
     }
 

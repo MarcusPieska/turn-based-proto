@@ -110,19 +110,28 @@ static u16 seated_n (u16 city_idx) {
     return n;
 }
 
+static bool seat_lucky (GameState& state, u16 owner) {
+    if (state.m_player_states == nullptr || owner >= state.m_player_n) {
+        return false;
+    }
+    return state.m_player_states[owner].m_lucky != 0u;
+}
+
 static void ensure_jobs (GameState& state, City* city, u16 city_idx, u16 trait_idx) {
     const u16 left = leftover_pops(state, city, city_idx);
     if (left == 0 || seated_n(city_idx) > 0) {
         return;
     }
-    const EffectCtx jctx = make_job_ctx(state, city_idx, city->get_owner());
-    JobAssigner::fill(city_idx, trait_idx, left, jctx, *state.m_statics);
+    const u16 owner = city->get_owner();
+    const EffectCtx jctx = make_job_ctx(state, city_idx, owner);
+    JobAssigner::fill(city_idx, trait_idx, left, jctx, *state.m_statics, seat_lucky(state, owner));
 }
 
 static void refill_jobs (GameState& state, City* city, u16 city_idx, u16 trait_idx) {
     const u16 left = leftover_pops(state, city, city_idx);
-    const EffectCtx jctx = make_job_ctx(state, city_idx, city->get_owner());
-    JobAssigner::fill(city_idx, trait_idx, left, jctx, *state.m_statics);
+    const u16 owner = city->get_owner();
+    const EffectCtx jctx = make_job_ctx(state, city_idx, owner);
+    JobAssigner::fill(city_idx, trait_idx, left, jctx, *state.m_statics, seat_lucky(state, owner));
 }
 
 static u16 resolve_train_daily (GameState& state, u16 city_idx, u16 owner) {

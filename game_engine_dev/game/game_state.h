@@ -53,6 +53,15 @@ enum class AiUnits : u8 {
 };
 
 //================================================================================================================================
+//=> - CityRoleAssign -
+//================================================================================================================================
+
+struct CityRoleAssign {
+    u16 m_role; // City-role catalog index
+    u16 m_city; // CityArray index hosting that role
+};
+
+//================================================================================================================================
 //=> - PlayerState -
 //================================================================================================================================
 //
@@ -75,6 +84,10 @@ public:
     }
 
     u16* m_small_wonder_city = nullptr; // Built small wonder city index per catalog row; U16_KEY_NULL if none
+    u16* m_small_wonder_plan = nullptr; // Planned SW city; U16_KEY_NULL = unlocked-unassigned or none
+    CityRoleAssign* m_city_roles = nullptr; // Assigned (role,city) pairs; length m_city_role_cap
+    u16 m_city_role_n = 0; // Filled prefix of m_city_roles
+    u16 m_city_role_cap = 0; // Allocated role slots (= city-role catalog n)
     MapBitOverlay* m_explored_overlay = nullptr; // Fog/explored bit grid; same size as map
     BitArrayCL* m_techs_researched = nullptr; // Researched-tech bitset for this seat
     BitArrayCL* m_civics_adopted = nullptr; // Adopted-civic bitset for this seat

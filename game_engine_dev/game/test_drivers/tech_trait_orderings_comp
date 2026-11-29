@@ -13,13 +13,15 @@ INC="-I../.. \
      -I../../misc \
      -I../../data_io \
      -I../../static_state \
+     -I../../city/effector \
      -I.."
 CXXFLAGS="-std=c++17 -Wall -Wextra"
 
 g++ $CXXFLAGS $INC -c ../../data_io/runtime_static_loader.cpp -o runtime_static_loader.o
 g++ $CXXFLAGS $INC -c ../../misc/bit_array.cpp -o bit_array.o
-g++ $CXXFLAGS $INC -c ../building_trait_attribution.cpp -o building_trait_attribution.o
 g++ $CXXFLAGS $INC -c ../civ_trait_affinity.cpp -o civ_trait_affinity.o
+g++ $CXXFLAGS $INC -c ../trait_aff_score.cpp -o trait_aff_score.o
+g++ $CXXFLAGS $INC -c ../building_trait_attribution.cpp -o building_trait_attribution.o
 g++ $CXXFLAGS $INC -c ../tech_trait_attribution.cpp -o tech_trait_attribution.o
 g++ $CXXFLAGS $INC -c ../tech_trait_orderings.cpp -o tech_trait_orderings.o
 g++ $CXXFLAGS $INC -c tech_trait_orderings_tester.cpp -o tech_trait_orderings_tester.o
@@ -27,8 +29,9 @@ g++ $CXXFLAGS $INC -c tech_trait_orderings_tester.cpp -o tech_trait_orderings_te
 g++ $CXXFLAGS -o tech_trait_orderings_tester \
     runtime_static_loader.o \
     bit_array.o \
-    building_trait_attribution.o \
     civ_trait_affinity.o \
+    trait_aff_score.o \
+    building_trait_attribution.o \
     tech_trait_attribution.o \
     tech_trait_orderings.o \
     tech_trait_orderings_tester.o \
@@ -38,5 +41,6 @@ g++ $CXXFLAGS -o tech_trait_orderings_tester \
 
 ./tech_trait_orderings_tester
 
-rm -f runtime_static_loader.o bit_array.o building_trait_attribution.o civ_trait_affinity.o \
-    tech_trait_attribution.o tech_trait_orderings.o tech_trait_orderings_tester.o
+rm -f runtime_static_loader.o bit_array.o civ_trait_affinity.o trait_aff_score.o \
+    building_trait_attribution.o tech_trait_attribution.o tech_trait_orderings.o \
+    tech_trait_orderings_tester.o

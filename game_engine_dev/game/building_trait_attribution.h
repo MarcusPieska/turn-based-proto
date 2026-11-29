@@ -16,9 +16,9 @@ class TraitAffinityMap;
 //================================================================================================================================
 //
 //  Static multi-tag attribution of buildings to CivTrait bits from ItemEffectsStruct boosters/produces,
-//  resolved through TraitAffinityMap (token tags + per-token m_base). begin scans BuildingStaticData
-//  once; mask bit i corresponds to CivTrait with raw value i. base() is the summed m_base for the
-//  building's mapped effect tokens. add_tag can OR more tags after begin.
+//  resolved through TraitAffinityMap. begin scans BuildingStaticData once; mask bit i is CivTrait raw
+//  i. base(idx, owner) is the data-only token score for that owner (All flat + trait falloff).
+//  lucky(idx) is the summed weight(Lucky) from tokens; used only for lucky-seat orderings.
 //
 //================================================================================================================================
 
@@ -31,7 +31,8 @@ public:
     static bool ready ();
     static u16 building_n ();
     static u8 mask (u16 bld_idx);
-    static u16 base (u16 bld_idx);
+    static u16 base (u16 bld_idx, CivTrait owner);
+    static u16 lucky (u16 bld_idx);
     static bool has (u16 bld_idx, CivTrait trait);
     static bool add_tag (u16 bld_idx, CivTrait trait);
     static u16 count_for (CivTrait trait);
@@ -39,6 +40,7 @@ public:
 private:
     static u8* m_masks;
     static u16* m_bases;
+    static u16* m_lucky;
     static u16 m_n;
 };
 

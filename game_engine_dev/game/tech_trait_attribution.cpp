@@ -165,7 +165,7 @@ i32 TechTraitAttribution::band_score (CivTrait owner, CivTrait tag) {
     return TECH_TRAIT_SCORE_HOSTILE;
 }
 
-i32 TechTraitAttribution::local_score (u16 tech_idx, CivTrait primary) {
+i32 TechTraitAttribution::local_score (u16 tech_idx, CivTrait primary, bool lucky) {
     GAME_EXPECT(ready(), "TechTraitAttribution local_score not ready");
     GAME_EXPECT(m_blds != nullptr, "TechTraitAttribution local_score blds");
     GAME_EXPECT(tech_idx < m_n, "TechTraitAttribution local_score tech_idx");
@@ -182,6 +182,9 @@ i32 TechTraitAttribution::local_score (u16 tech_idx, CivTrait primary) {
             }
             sum = sum + band_score(primary, tag);
         }
+        if (lucky) {
+            sum = sum + static_cast<i32>(BuildingTraitAttribution::lucky(b));
+        }
     }
     return sum;
 }
@@ -192,12 +195,12 @@ void TechTraitAttribution::propagate (u16 tech_idx, i32 score, i32* scores) {
     walk_up(m_items, m_n, tech_idx, score, scores, 0);
 }
 
-void TechTraitAttribution::score_tree (CivTrait primary, i32* scores) {
+void TechTraitAttribution::score_tree (CivTrait primary, i32* scores, bool lucky) {
     GAME_EXPECT(ready(), "TechTraitAttribution score_tree not ready");
     GAME_EXPECT(scores != nullptr, "TechTraitAttribution score_tree scores");
     std::memset(scores, 0, sizeof(i32) * static_cast<size_t>(m_n));
     for (u16 t = 0; t < m_n; ++t) {
-        const i32 loc = local_score(t, primary);
+        const i32 loc = local_score(t, primary, lucky);
         if (loc <= 0) {
             continue;
         }

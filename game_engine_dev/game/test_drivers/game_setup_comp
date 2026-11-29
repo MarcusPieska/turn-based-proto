@@ -107,11 +107,15 @@ g++ $CXXFLAGS $INC -c ../game_loop_cache.cpp -o game_loop_cache.o
 g++ $CXXFLAGS $INC -c ../game_loop.cpp -o game_loop.o
 g++ $CXXFLAGS $INC -c ../unit_turn_handler.cpp -o unit_turn_handler.o
 g++ $CXXFLAGS $INC -c ../game_setup.cpp -o game_setup.o
-g++ $CXXFLAGS $INC -c ../building_trait_attribution.cpp -o building_trait_attribution.o
 g++ $CXXFLAGS $INC -c ../civ_trait_affinity.cpp -o civ_trait_affinity.o
+g++ $CXXFLAGS $INC -c ../trait_aff_score.cpp -o trait_aff_score.o
+g++ $CXXFLAGS $INC -c ../building_trait_attribution.cpp -o building_trait_attribution.o
 g++ $CXXFLAGS $INC -c ../building_trait_orderings.cpp -o building_trait_orderings.o
 g++ $CXXFLAGS $INC -c ../tech_trait_attribution.cpp -o tech_trait_attribution.o
 g++ $CXXFLAGS $INC -c ../tech_trait_orderings.cpp -o tech_trait_orderings.o
+g++ $CXXFLAGS $INC -c ../city_role_trait_attribution.cpp -o city_role_trait_attribution.o
+g++ $CXXFLAGS $INC -c ../city_role_trait_orderings.cpp -o city_role_trait_orderings.o
+g++ $CXXFLAGS $INC -c ../city_role_small_wonder_map.cpp -o city_role_small_wonder_map.o
 g++ $CXXFLAGS $INC -c ../../city/city_tile_manager.cpp -o city_tile_manager.o
 g++ $CXXFLAGS $INC -c ../../city/circular_tile_areas.cpp -o circular_tile_areas.o
 g++ $CXXFLAGS $INC -c ../../city/city_blocking_mask.cpp -o city_blocking_mask.o
@@ -217,7 +221,7 @@ g++ $CXXFLAGS -o game_setup_tester \
     game_loop_cache.o \
     game_loop.o \
     unit_turn_handler.o \
-    game_setup.o building_trait_attribution.o civ_trait_affinity.o building_trait_orderings.o tech_trait_attribution.o tech_trait_orderings.o \
+    game_setup.o civ_trait_affinity.o trait_aff_score.o building_trait_attribution.o building_trait_orderings.o tech_trait_attribution.o tech_trait_orderings.o city_role_trait_attribution.o city_role_trait_orderings.o city_role_small_wonder_map.o \
     city_tile_manager.o \
     circular_tile_areas.o \
     city_blocking_mask.o \
@@ -282,7 +286,7 @@ rm runtime_static_loader.o map_terrain_validate.o map_terrain_data.o map_loader.
     city_turn_handler_religious.o \
     city_turn_handler_militaristic.o \
     city_turn_handler_scientific.o \
-    building_trait_attribution.o civ_trait_affinity.o building_trait_orderings.o tech_trait_attribution.o tech_trait_orderings.o \
+    civ_trait_affinity.o trait_aff_score.o building_trait_attribution.o building_trait_orderings.o tech_trait_attribution.o tech_trait_orderings.o city_role_trait_attribution.o city_role_trait_orderings.o city_role_small_wonder_map.o \
     game_setup_tester.o map_gen_loader.o lucky_seat_loader.o \
     city.o general_bit_bank.o general_assessor.o effect_ctx.o effect_enabler.o booster_effect_register.o \
     local_unit_exp_booster_register.o civ_ship_training_booster_register.o city_commerce_booster_register.o \

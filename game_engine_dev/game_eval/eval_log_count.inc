@@ -1044,6 +1044,33 @@
         break;
     }
     case 95u: {
+        u16 seat = 0;
+        u16 role = 0;
+        u16 city = 0;
+        if (LOG_CITY_ROLE_ASSIGN::PARSE(s, &seat, &role, &city)) {
+            cnt = cnt + 1u;
+        }
+        break;
+    }
+    case 96u: {
+        u16 seat = 0;
+        u16 sw = 0;
+        u16 city = 0;
+        if (LOG_SW_PLAN::PARSE(s, &seat, &sw, &city)) {
+            cnt = cnt + 1u;
+        }
+        break;
+    }
+    case 97u: {
+        u16 seat = 0;
+        u16 city = 0;
+        u16 sw = 0;
+        if (LOG_SW_PLAN_BUILD::PARSE(s, &seat, &city, &sw)) {
+            cnt = cnt + 1u;
+        }
+        break;
+    }
+    case 98u: {
         u16 owner = 0;
         u16 unit = 0;
         u16 x = 0;
@@ -1053,7 +1080,7 @@
         }
         break;
     }
-    case 96u: {
+    case 99u: {
         char tag[128];
         tag[0] = 0;
         if (LOG_ARMY_INFO::PARSE(s, tag, 128u)) {
@@ -1061,7 +1088,7 @@
         }
         break;
     }
-    case 97u: {
+    case 100u: {
         u16 player = 0;
         char info[128];
         info[0] = 0;
@@ -1072,7 +1099,7 @@
         }
         break;
     }
-    case 98u: {
+    case 101u: {
         unsigned turn = 0;
         char tag[128];
         tag[0] = 0;
@@ -1081,7 +1108,7 @@
         }
         break;
     }
-    case 99u: {
+    case 102u: {
         unsigned turn = 0;
         unsigned sz_b = 0;
         unsigned blk = 0;

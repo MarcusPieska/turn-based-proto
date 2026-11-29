@@ -28,6 +28,7 @@ public:
     static u16 own_land_sup_on_tile (GameState& state, u16 player, u16 x, u16 y);
     static bool try_pick_worker (GameState& state, u16 city_idx, City* city);
     static bool try_pick_land_unit (GameState& state, u16 city_idx, City* city);
+    static bool try_pick_planned_sw (GameState& state, u16 city_idx, City* city);
     static void try_assess_imps (GameState& state, u16 city_idx, City* city);
 };
 

@@ -26,6 +26,8 @@ g++ $INC -c ../static_state/toggle_global_static_data.cpp -o toggle_global_stati
 g++ $INC -c ../static_state/city_job_static_data.cpp -o city_job_static_data.o
 g++ $INC -c ../static_state/civ_static_data.cpp -o civ_static_data.o
 g++ $INC -c ../static_state/civ_trait_static_data.cpp -o civ_trait_static_data.o
+g++ $INC -c ../static_state/civic_type_static_data.cpp -o civic_type_static_data.o
+g++ $INC -c ../static_state/civic_static_data.cpp -o civic_static_data.o
 g++ $INC -c ../static_state/resource_static_data.cpp -o resource_static_data.o
 g++ $INC -c ../static_state/res_dist_static_data.cpp -o res_dist_static_data.o
 g++ $INC -c ../static_state/res_type_static_data.cpp -o res_type_static_data.o
@@ -35,6 +37,7 @@ g++ $INC -c ../static_state/tech_age_static_data.cpp -o tech_age_static_data.o
 g++ $INC -c ../static_state/tech_static_data.cpp -o tech_static_data.o
 g++ $INC -c ../static_state/unit_action_static_data.cpp -o unit_action_static_data.o
 g++ $INC -c ../static_state/unit_role_static_data.cpp -o unit_role_static_data.o
+g++ $INC -c ../static_state/city_role_static_data.cpp -o city_role_static_data.o
 g++ $INC -c ../static_state/unit_type_static_data.cpp -o unit_type_static_data.o
 g++ $INC -c ../static_state/unit_domain_static_data.cpp -o unit_domain_static_data.o
 g++ $INC -c ../static_state/unit_level_static_data.cpp -o unit_level_static_data.o
@@ -69,6 +72,8 @@ g++ -o map_overlay_parser_tester \
     city_job_static_data.o \
     civ_static_data.o \
     civ_trait_static_data.o \
+    civic_type_static_data.o \
+    civic_static_data.o \
     resource_static_data.o \
     res_dist_static_data.o \
     res_type_static_data.o \
@@ -78,6 +83,7 @@ g++ -o map_overlay_parser_tester \
     tech_static_data.o \
     unit_action_static_data.o \
     unit_role_static_data.o \
+    city_role_static_data.o \
     unit_type_static_data.o \
     unit_domain_static_data.o \
     unit_level_static_data.o \
@@ -112,6 +118,8 @@ rm \
     city_job_static_data.o \
     civ_static_data.o \
     civ_trait_static_data.o \
+    civic_type_static_data.o \
+    civic_static_data.o \
     resource_static_data.o \
     res_dist_static_data.o \
     res_type_static_data.o \
@@ -121,6 +129,7 @@ rm \
     tech_static_data.o \
     unit_action_static_data.o \
     unit_role_static_data.o \
+    city_role_static_data.o \
     unit_type_static_data.o \
     unit_domain_static_data.o \
     unit_level_static_data.o \

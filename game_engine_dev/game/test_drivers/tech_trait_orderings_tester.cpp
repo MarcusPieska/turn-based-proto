@@ -157,7 +157,7 @@ static void test_orderings () {
     note_result(ind != U16_KEY_NULL, "Industrious pick non-null");
     note_result(com != U16_KEY_NULL, "Commercial pick non-null");
     note_result(mil != U16_KEY_NULL, "Militaristic pick non-null");
-    note_result(sci == static_cast<u16>(Tech::Industrialization), "Scientific picks Industrialization among avail");
+    note_result(sci == static_cast<u16>(Tech::Pottery), "Scientific picks Pottery among avail");
 
     for (u16 ti = 0; ti < CivTraitAffinity::k_n; ++ti) {
         u16 expect = U16_KEY_NULL;

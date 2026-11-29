@@ -28,14 +28,16 @@ public:
         u16 trait_idx,
         DynJobYieldRegister& yld,
         const DynJobSlotRegister& slots,
-        const EffectCtx& ctx);
+        const EffectCtx& ctx,
+        bool lucky = false);
 
     static u16 fill_from_remain (
         u16 pop_limit,
         u16 trait_idx,
         DynJobYieldRegister& yld,
         const DynJobSlotRegister& slots,
-        const EffectCtx& ctx);
+        const EffectCtx& ctx,
+        bool lucky = false);
 
 private:
     JobTarget_PreferenceOnly () = delete;

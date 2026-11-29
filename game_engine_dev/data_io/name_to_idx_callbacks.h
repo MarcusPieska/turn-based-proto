@@ -33,6 +33,7 @@ typedef struct NameToIdxCbs {
     u16 (*unit_name_to_idx)(cstr);
     u16 (*unit_action_name_to_idx)(cstr);
     u16 (*unit_role_name_to_idx)(cstr);
+    u16 (*city_role_name_to_idx)(cstr);
     u16 (*unit_type_name_to_idx)(cstr);
     u16 (*unit_domain_name_to_idx)(cstr);
     u16 (*unit_level_name_to_idx)(cstr);

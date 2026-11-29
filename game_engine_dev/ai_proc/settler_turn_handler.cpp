@@ -7,7 +7,7 @@
 #include "build_adds_array.h"
 #include "city.h"
 #include "city_blocking_mask.h"
-#include "city_border.h"
+#include "flood_border_claim.h"
 #include "game_state.h"
 #include "gen_ai_helpers.h"
 #include "gen_settlement_order.h"
@@ -137,7 +137,7 @@ static bool found_city (GameState& state, u16 x, u16 y, u16 player) {
     city->init(player, x, y);
     GAME_EXPECT(state.m_map.set_tile_add(x, y, city_idx, BUILD_ADD_CITY), "found_city set_tile_add failed");
     GAME_EXPECT(state.city_net_on_found(city_idx), "found_city city_net_on_found failed");
-    CityBorder::claim_expand(x, y, 0, k_claim_cult, static_cast<u8>(player));
+    FloodBorderClaim::claim_expand(x, y, 0, k_claim_cult, static_cast<u8>(player));
     stamp_block(state, x, y);
     LOG_CITY_FOUNDATION::LOG(x, y, player);
     return true;

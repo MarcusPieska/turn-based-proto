@@ -44,9 +44,9 @@ public:
     static bool has (u16 tech_idx, CivTrait trait);
     static u16 count_for (CivTrait trait);
     static i32 band_score (CivTrait owner, CivTrait tag);
-    static i32 local_score (u16 tech_idx, CivTrait primary);
+    static i32 local_score (u16 tech_idx, CivTrait primary, bool lucky = false);
     static void propagate (u16 tech_idx, i32 score, i32* scores);
-    static void score_tree (CivTrait primary, i32* scores);
+    static void score_tree (CivTrait primary, i32* scores, bool lucky = false);
 
 private:
     static const TechStaticDataStruct* m_items; // Tech rows for prereq walks

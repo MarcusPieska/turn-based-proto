@@ -9,7 +9,9 @@
 #include "bit_array.h"
 #include "city.h"
 #include "game_state.h"
+#include "log_dbg.h"
 #include "runtime_statics.h"
+#include "small_wonder_planner.h"
 #include "unit_add_struct.h"
 #include "unit_add_vector_key.h"
 #include "unit_domain_enum.h"
@@ -140,6 +142,36 @@ bool CityTurnHandler_Core::try_pick_land_unit (GameState& state, u16 city_idx, C
     default:
         return AiUnitProductionDefault::try_pick_land_unit(state, city_idx, city);
     }
+}
+
+bool CityTurnHandler_Core::try_pick_planned_sw (GameState& state, u16 city_idx, City* city) {
+    if (city == nullptr || !city->need_prod_pick() || !city->needs_small_wonders()) {
+        return false;
+    }
+    if (state.m_statics == nullptr || state.m_player_states == nullptr) {
+        return false;
+    }
+    const u16 player = city->get_owner();
+    if (player >= state.m_player_n) {
+        return false;
+    }
+    PlayerState& ps = state.m_player_states[player];
+    const u16 sw = SmallWonderPlanner::first_planned_for_city(state, player, city_idx);
+    if (sw == U16_KEY_NULL) {
+        SmallWonderPlanner::refresh_city_flag(state, player, city_idx);
+        return false;
+    }
+    BitArrayCL civ(state.m_statics->civ().get_item_count());
+    if (ps.m_civ_index < civ.get_count()) {
+        civ.set_bit(ps.m_civ_index);
+    }
+    BitArrayCL* avail = city->get_buildable_small_wonders(city_idx, ps.m_techs_researched, &civ);
+    if (avail == nullptr || static_cast<u32>(sw) >= avail->get_count() || avail->get_bit(sw) == 0) {
+        return false;
+    }
+    city->build_small_wonder(sw);
+    LOG_SW_PLAN_BUILD::LOG(player, city_idx, sw);
+    return true;
 }
 
 void CityTurnHandler_Core::try_assess_imps (GameState& state, u16 city_idx, City* city) {

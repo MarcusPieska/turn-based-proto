@@ -92,6 +92,12 @@ u16 get_req_limit_for_type (const StaticParsingManager& parser, u8 req_type) {
     if (req_type == ITEM_REQ_TYPE_CIV_TRAIT) {
         return parser.get_civ_trait_count();
     }
+    if (req_type == ITEM_REQ_TYPE_SMALL_WONDER) {
+        return parser.get_small_wonder_count();
+    }
+    if (req_type == ITEM_REQ_TYPE_WONDER) {
+        return parser.get_wonder_count();
+    }
     return 0;
 }
 

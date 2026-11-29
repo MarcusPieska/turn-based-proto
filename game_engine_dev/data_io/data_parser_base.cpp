@@ -9,6 +9,7 @@
 #include "data_parser_base.h"
 #include "game_map_defs.h"
 #include "item_effect_handler.h"
+#include "item_effect_helpers.h"
 #include "worker_job_target_enum.h"
 
 static constexpr u8 k_cond_terr = 0u;
@@ -512,6 +513,25 @@ u16 DataParserBase::parse_worker_job_idx (const StringManager& line_items, u16 s
     return m_name_to_idx_cbs.worker_job_name_to_idx(name);
 }
 
+BoosterTypeList DataParserBase::parse_booster_type_list (const StringManager& line_items, u16 start_idx) const {
+    BoosterTypeList out = {};
+    for (u16 i = start_idx; i < line_items.get_string_count() && out.m_n < BOOSTER_TYPE_LIST_MAX; ++i) {
+        cstr raw = line_items.get_string_content(i);
+        if (raw == nullptr || raw[0] == '\0') {
+            continue;
+        }
+        const ItemEffectBoosterType t = ItemEffectHelper::booster_type_str_to_enum(raw);
+        if (t == ItemEffectBoosterType::NONE && std::strcmp(raw, "NONE") != 0) {
+            printf("ERROR: DataParserBase parse_booster_type_list: bad token '%s'\n", raw);
+            ++m_error_count;
+            continue;
+        }
+        out.m_types[out.m_n] = t;
+        ++out.m_n;
+    }
+    return out;
+}
+
 CombatModList DataParserBase::parse_combat_mods (const StringManager& line_items, u16 start_idx) const {
     CombatModList out = {};
     for (u16 i = start_idx; i < line_items.get_string_count() && out.m_n < COMBAT_MOD_MAX; ++i) {
@@ -711,6 +731,12 @@ ItemReqsStruct DataParserBase::parse_item_reqs (const StringManager& line_items,
         } else if (std::strcmp(type_name, "building") == 0) {
             reqs.types[write_idx] = ITEM_REQ_TYPE_BUILDING;
             reqs.indices[write_idx] = m_name_to_idx_cbs.building_name_to_idx(req_name);
+        } else if (std::strcmp(type_name, "small_wonder") == 0) {
+            reqs.types[write_idx] = ITEM_REQ_TYPE_SMALL_WONDER;
+            reqs.indices[write_idx] = m_name_to_idx_cbs.small_wonder_name_to_idx(req_name);
+        } else if (std::strcmp(type_name, "wonder") == 0) {
+            reqs.types[write_idx] = ITEM_REQ_TYPE_WONDER;
+            reqs.indices[write_idx] = m_name_to_idx_cbs.wonder_name_to_idx(req_name);
         } else if (std::strcmp(type_name, "tile") == 0) {
             if (args.get_string_count() < 2u) {
                 printf("ERROR: DataParserBase tile req needs kind and name in token '%s'\n", token_raw);

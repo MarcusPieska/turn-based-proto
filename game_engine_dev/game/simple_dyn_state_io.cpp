@@ -20,6 +20,12 @@ static const u8 k_bits_per_byte = 8u;
 void SimpleDynStateIO::clr_seat (PlayerState& ps) {
     delete[] ps.m_small_wonder_city;
     ps.m_small_wonder_city = nullptr;
+    delete[] ps.m_small_wonder_plan;
+    ps.m_small_wonder_plan = nullptr;
+    delete[] ps.m_city_roles;
+    ps.m_city_roles = nullptr;
+    ps.m_city_role_n = 0;
+    ps.m_city_role_cap = 0;
     delete ps.m_explored_overlay;
     ps.m_explored_overlay = nullptr;
     delete ps.m_techs_researched;
@@ -181,6 +187,26 @@ bool SimpleDynStateIO::wr_seat (void* fp_raw, const PlayerState& ps, u16 small_w
             != static_cast<size_t>(small_wonder_n)) {
             return false;
         }
+        const u8 has_plan = (ps.m_small_wonder_plan != nullptr) ? 1u : 0u;
+        if (std::fwrite(&has_plan, sizeof(has_plan), 1, fp) != 1) {
+            return false;
+        }
+        if (has_plan != 0u) {
+            if (std::fwrite(ps.m_small_wonder_plan, sizeof(u16), static_cast<size_t>(small_wonder_n), fp)
+                != static_cast<size_t>(small_wonder_n)) {
+                return false;
+            }
+        }
+    }
+    if (std::fwrite(&ps.m_city_role_n, sizeof(ps.m_city_role_n), 1, fp) != 1
+        || std::fwrite(&ps.m_city_role_cap, sizeof(ps.m_city_role_cap), 1, fp) != 1) {
+        return false;
+    }
+    if (ps.m_city_role_cap > 0 && ps.m_city_roles != nullptr) {
+        if (std::fwrite(ps.m_city_roles, sizeof(CityRoleAssign), static_cast<size_t>(ps.m_city_role_cap), fp)
+            != static_cast<size_t>(ps.m_city_role_cap)) {
+            return false;
+        }
     }
     if (has_fog != 0u && !ps.m_explored_overlay->wr(fp)) {
         return false;
@@ -271,6 +297,28 @@ bool SimpleDynStateIO::rd_seat (void* fp_raw, PlayerState& ps, u16 small_wonder_
         ps.m_small_wonder_city = new u16[small_wonder_n];
         if (std::fread(ps.m_small_wonder_city, sizeof(u16), static_cast<size_t>(small_wonder_n), fp)
             != static_cast<size_t>(small_wonder_n)) {
+            return false;
+        }
+        u8 has_plan = 0;
+        if (std::fread(&has_plan, sizeof(has_plan), 1, fp) != 1) {
+            return false;
+        }
+        if (has_plan != 0u) {
+            ps.m_small_wonder_plan = new u16[small_wonder_n];
+            if (std::fread(ps.m_small_wonder_plan, sizeof(u16), static_cast<size_t>(small_wonder_n), fp)
+                != static_cast<size_t>(small_wonder_n)) {
+                return false;
+            }
+        }
+    }
+    if (std::fread(&ps.m_city_role_n, sizeof(ps.m_city_role_n), 1, fp) != 1
+        || std::fread(&ps.m_city_role_cap, sizeof(ps.m_city_role_cap), 1, fp) != 1) {
+        return false;
+    }
+    if (ps.m_city_role_cap > 0) {
+        ps.m_city_roles = new CityRoleAssign[ps.m_city_role_cap];
+        if (std::fread(ps.m_city_roles, sizeof(CityRoleAssign), static_cast<size_t>(ps.m_city_role_cap), fp)
+            != static_cast<size_t>(ps.m_city_role_cap)) {
             return false;
         }
     }

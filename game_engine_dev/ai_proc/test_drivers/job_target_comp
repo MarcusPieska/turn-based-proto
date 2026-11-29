@@ -78,6 +78,7 @@ for c in $CITY_REG_CPP; do
     g++ $CXXFLAGS $INC -c "$EFF/$c" -o "${c%.cpp}.o"
 done
 g++ $CXXFLAGS $INC -c ../../game/civ_trait_affinity.cpp -o civ_trait_affinity.o
+g++ $CXXFLAGS $INC -c ../../game/trait_aff_score.cpp -o trait_aff_score.o
 g++ $CXXFLAGS $INC -c ../../game/city_job_trait_attribution.cpp -o city_job_trait_attribution.o
 g++ $CXXFLAGS $INC -c ../../game/city_job_trait_orderings.cpp -o city_job_trait_orderings.o
 g++ $CXXFLAGS $INC -c ../job_target_preference_only.cpp -o job_target_preference_only.o
@@ -130,6 +131,7 @@ g++ $CXXFLAGS -o job_target_tester \
     booster_effect_register.o \
     $LINK_REGS \
     civ_trait_affinity.o \
+    trait_aff_score.o \
     city_job_trait_attribution.o \
     city_job_trait_orderings.o \
     job_target_preference_only.o \
@@ -161,6 +163,6 @@ rm -f item_effect_helpers.o runtime_static_loader.o bit_array.o map_bit_overlay.
     city_tile_manager.o city.o \
     effect_ctx.o effect_enabler.o booster_effect_register.o \
     $RM_REGS \
-    civ_trait_affinity.o city_job_trait_attribution.o city_job_trait_orderings.o \
+    civ_trait_affinity.o trait_aff_score.o city_job_trait_attribution.o city_job_trait_orderings.o \
     job_target_preference_only.o job_target_commerce_then_preference.o \
     job_target_tester.o

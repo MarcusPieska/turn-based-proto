@@ -18,6 +18,7 @@
 //================================================================================================================================
 
 u16* BuildingTraitOrderings::m_orders = nullptr;
+u16* BuildingTraitOrderings::m_lucky_orders = nullptr;
 u16 BuildingTraitOrderings::m_n = 0;
 
 //================================================================================================================================
@@ -29,14 +30,10 @@ struct OrdRow {
     i32 m_score;
 };
 
-static i32 bld_score (CivTrait owner, u16 b) {
-    i32 s = static_cast<i32>(BuildingTraitAttribution::base(b));
-    for (u16 ti = 0; ti < CivTraitAffinity::k_n; ++ti) {
-        const CivTrait tag = static_cast<CivTrait>(ti);
-        if (!BuildingTraitAttribution::has(b, tag)) {
-            continue;
-        }
-        s = s + static_cast<i32>(CivTraitAffinity::affinity(owner, tag));
+static i32 bld_score (CivTrait owner, u16 b, bool lucky) {
+    i32 s = static_cast<i32>(BuildingTraitAttribution::base(b, owner));
+    if (lucky) {
+        s = s + static_cast<i32>(BuildingTraitAttribution::lucky(b));
     }
     return s;
 }
@@ -59,6 +56,21 @@ static int ord_cmp (const void* a, const void* b) {
     return 0;
 }
 
+static void fill_table (u16* orders, u16 n, OrdRow* rows, bool lucky) {
+    for (u16 ti = 0; ti < CivTraitAffinity::k_n; ++ti) {
+        const CivTrait owner = static_cast<CivTrait>(ti);
+        for (u16 b = 0; b < n; ++b) {
+            rows[b].m_idx = b;
+            rows[b].m_score = bld_score(owner, b, lucky);
+        }
+        std::qsort(rows, static_cast<size_t>(n), sizeof(OrdRow), ord_cmp);
+        u16* row = orders + static_cast<u32>(ti) * static_cast<u32>(n);
+        for (u16 i = 0; i < n; ++i) {
+            row[i] = rows[i].m_idx;
+        }
+    }
+}
+
 //================================================================================================================================
 //=> - BuildingTraitOrderings -
 //================================================================================================================================
@@ -76,29 +88,20 @@ bool BuildingTraitOrderings::begin (const BuildingStaticData& blds, const TraitA
     }
     const u32 bytes = static_cast<u32>(CivTraitAffinity::k_n) * static_cast<u32>(n) * sizeof(u16);
     u16* orders = static_cast<u16*>(std::malloc(bytes));
+    u16* lucky_orders = static_cast<u16*>(std::malloc(bytes));
     OrdRow* rows = static_cast<OrdRow*>(std::malloc(static_cast<size_t>(n) * sizeof(OrdRow)));
-    if (orders == nullptr || rows == nullptr) {
+    if (orders == nullptr || lucky_orders == nullptr || rows == nullptr) {
         std::free(orders);
+        std::free(lucky_orders);
         std::free(rows);
         return false;
     }
 
     m_orders = orders;
+    m_lucky_orders = lucky_orders;
     m_n = n;
-
-    for (u16 ti = 0; ti < CivTraitAffinity::k_n; ++ti) {
-        const CivTrait owner = static_cast<CivTrait>(ti);
-        for (u16 b = 0; b < n; ++b) {
-            rows[b].m_idx = b;
-            rows[b].m_score = bld_score(owner, b);
-        }
-        std::qsort(rows, static_cast<size_t>(n), sizeof(OrdRow), ord_cmp);
-        u16* row = orders + static_cast<u32>(ti) * static_cast<u32>(n);
-        for (u16 i = 0; i < n; ++i) {
-            row[i] = rows[i].m_idx;
-        }
-    }
-
+    fill_table(orders, n, rows, false);
+    fill_table(lucky_orders, n, rows, true);
     std::free(rows);
     return true;
 }
@@ -108,29 +111,34 @@ void BuildingTraitOrderings::clear () {
         std::free(m_orders);
         m_orders = nullptr;
     }
+    if (m_lucky_orders != nullptr) {
+        std::free(m_lucky_orders);
+        m_lucky_orders = nullptr;
+    }
     m_n = 0;
 }
 
 bool BuildingTraitOrderings::ready () {
-    return m_orders != nullptr && m_n > 0;
+    return m_orders != nullptr && m_lucky_orders != nullptr && m_n > 0;
 }
 
 u16 BuildingTraitOrderings::building_n () {
     return m_n;
 }
 
-u16 BuildingTraitOrderings::at (u16 trait_idx, u16 slot) {
-    if (m_orders == nullptr || trait_idx >= CivTraitAffinity::k_n || slot >= m_n) {
+u16 BuildingTraitOrderings::at (u16 trait_idx, u16 slot, bool lucky) {
+    if (m_orders == nullptr || m_lucky_orders == nullptr || trait_idx >= CivTraitAffinity::k_n || slot >= m_n) {
         return U16_KEY_NULL;
     }
-    return m_orders[static_cast<u32>(trait_idx) * static_cast<u32>(m_n) + static_cast<u32>(slot)];
+    const u16* row = (lucky ? m_lucky_orders : m_orders) + static_cast<u32>(trait_idx) * static_cast<u32>(m_n);
+    return row[slot];
 }
 
-u16 BuildingTraitOrderings::pick (const BitArrayCL& available, u16 trait_idx, u16 start_slot) {
-    if (m_orders == nullptr || trait_idx >= CivTraitAffinity::k_n) {
+u16 BuildingTraitOrderings::pick (const BitArrayCL& available, u16 trait_idx, bool lucky, u16 start_slot) {
+    if (m_orders == nullptr || m_lucky_orders == nullptr || trait_idx >= CivTraitAffinity::k_n) {
         return U16_KEY_NULL;
     }
-    const u16* row = m_orders + static_cast<u32>(trait_idx) * static_cast<u32>(m_n);
+    const u16* row = (lucky ? m_lucky_orders : m_orders) + static_cast<u32>(trait_idx) * static_cast<u32>(m_n);
     const u32 avail_n = available.get_count();
     for (u16 s = start_slot; s < m_n; ++s) {
         const u16 b = row[s];

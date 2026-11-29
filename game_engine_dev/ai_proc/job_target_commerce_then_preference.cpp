@@ -38,7 +38,7 @@ DynJobYieldPack JobTarget_CommerceThenPreference::fill (
     const DynJobYieldPack& after_com = yld.pack();
     LOG_CITY_JOB_COMMERCE::LOG(com_jobs, clamp_u16_i32(after_com.m_commerce));
 
-    JobTarget_PreferenceOnly::fill_from_remain(pop_limit, trait_idx, yld, slots, ctx);
+    JobTarget_PreferenceOnly::fill_from_remain(pop_limit, trait_idx, yld, slots, ctx, true);
     const DynJobYieldPack& p = yld.pack();
     LOG_CITY_JOB_YIELDS::LOG(
         p.m_n,

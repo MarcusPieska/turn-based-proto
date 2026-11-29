@@ -34,6 +34,8 @@ ResTypeParserTester::ResTypeParserTester () :
     m_city_job_sd(NULL),
     m_civ_sd(NULL),
     m_civ_trait_sd(NULL),
+    m_civic_type_sd(NULL),
+    m_civic_sd(NULL),
     m_resource_sd(NULL),
     m_res_dist_sd(NULL),
     m_res_type_sd(NULL),
@@ -43,6 +45,7 @@ ResTypeParserTester::ResTypeParserTester () :
     m_tech_sd(NULL),
     m_unit_action_sd(NULL),
     m_unit_role_sd(NULL),
+    m_city_role_sd(NULL),
     m_unit_type_sd(NULL),
     m_unit_domain_sd(NULL),
     m_unit_level_sd(NULL),
@@ -65,6 +68,8 @@ ResTypeParserTester::ResTypeParserTester () :
     m_city_job_psr(NULL),
     m_civ_psr(NULL),
     m_civ_trait_psr(NULL),
+    m_civic_type_psr(NULL),
+    m_civic_psr(NULL),
     m_resource_psr(NULL),
     m_res_dist_psr(NULL),
     m_res_type_psr(NULL),
@@ -74,6 +79,7 @@ ResTypeParserTester::ResTypeParserTester () :
     m_tech_psr(NULL),
     m_unit_action_psr(NULL),
     m_unit_role_psr(NULL),
+    m_city_role_psr(NULL),
     m_unit_type_psr(NULL),
     m_unit_domain_psr(NULL),
     m_unit_level_psr(NULL),
@@ -134,6 +140,18 @@ void ResTypeParserTester::set_civ_trait_sd (const CivTraitStaticData* sd) {
 
 }
 
+void ResTypeParserTester::set_civic_type_sd (const CivicTypeStaticData* sd) {
+
+    m_civic_type_sd = sd;
+
+}
+
+void ResTypeParserTester::set_civic_sd (const CivicStaticData* sd) {
+
+    m_civic_sd = sd;
+
+}
+
 void ResTypeParserTester::set_resource_sd (const ResourceStaticData* sd) {
 
     m_resource_sd = sd;
@@ -185,6 +203,12 @@ void ResTypeParserTester::set_unit_action_sd (const UnitActionStaticData* sd) {
 void ResTypeParserTester::set_unit_role_sd (const UnitRoleStaticData* sd) {
 
     m_unit_role_sd = sd;
+
+}
+
+void ResTypeParserTester::set_city_role_sd (const CityRoleStaticData* sd) {
+
+    m_city_role_sd = sd;
 
 }
 
@@ -361,6 +385,20 @@ u16 ResTypeParserTester::st_civ_trait_n2i (cstr name) {
     return s_inst->m_civ_trait_psr->name_to_idx(name);
 }
 
+u16 ResTypeParserTester::st_civic_type_n2i (cstr name) {
+    if (s_inst == NULL || s_inst->m_civic_type_psr == NULL) {
+        return U16_KEY_NULL;
+    }
+    return s_inst->m_civic_type_psr->name_to_idx(name);
+}
+
+u16 ResTypeParserTester::st_civic_n2i (cstr name) {
+    if (s_inst == NULL || s_inst->m_civic_psr == NULL) {
+        return U16_KEY_NULL;
+    }
+    return s_inst->m_civic_psr->name_to_idx(name);
+}
+
 u16 ResTypeParserTester::st_resource_n2i (cstr name) {
     if (s_inst == NULL || s_inst->m_resource_psr == NULL) {
         return U16_KEY_NULL;
@@ -422,6 +460,13 @@ u16 ResTypeParserTester::st_unit_role_n2i (cstr name) {
         return U16_KEY_NULL;
     }
     return s_inst->m_unit_role_psr->name_to_idx(name);
+}
+
+u16 ResTypeParserTester::st_city_role_n2i (cstr name) {
+    if (s_inst == NULL || s_inst->m_city_role_psr == NULL) {
+        return U16_KEY_NULL;
+    }
+    return s_inst->m_city_role_psr->name_to_idx(name);
 }
 
 u16 ResTypeParserTester::st_unit_type_n2i (cstr name) {
@@ -583,11 +628,23 @@ void ResTypeParserTester::pr_reqs (cstr label, const ItemReqsStruct& reqs) {
             } else if (m_resource_psr != NULL) {
                 fprintf(out(), "    [%u] type=%u %s (%u)", j, type, m_resource_psr->idx_to_name(idx), idx);
             }
+        } else if (type == ITEM_REQ_TYPE_SMALL_WONDER) {
+            if (m_small_wonder_sd != NULL && idx < m_small_wonder_sd->get_item_count()) {
+                fprintf(out(), "    [%u] type=%u %s (%u)", j, type, m_small_wonder_sd->get_name(SmallWonderStaticDataKey::from_raw(idx)), idx);
+            } else if (m_small_wonder_psr != NULL) {
+                fprintf(out(), "    [%u] type=%u %s (%u)", j, type, m_small_wonder_psr->idx_to_name(idx), idx);
+            }
         } else if (type == ITEM_REQ_TYPE_TECH) {
             if (m_tech_sd != NULL && idx < m_tech_sd->get_item_count()) {
                 fprintf(out(), "    [%u] type=%u %s (%u)", j, type, m_tech_sd->get_name(TechStaticDataKey::from_raw(idx)), idx);
             } else if (m_tech_psr != NULL) {
                 fprintf(out(), "    [%u] type=%u %s (%u)", j, type, m_tech_psr->idx_to_name(idx), idx);
+            }
+        } else if (type == ITEM_REQ_TYPE_WONDER) {
+            if (m_wonder_sd != NULL && idx < m_wonder_sd->get_item_count()) {
+                fprintf(out(), "    [%u] type=%u %s (%u)", j, type, m_wonder_sd->get_name(WonderStaticDataKey::from_raw(idx)), idx);
+            } else if (m_wonder_psr != NULL) {
+                fprintf(out(), "    [%u] type=%u %s (%u)", j, type, m_wonder_psr->idx_to_name(idx), idx);
             }
         } else if (type == ITEM_REQ_TYPE_TILE) {
             static const char* k_tile_kinds[] = { "", "terrain", "climate", "overlay", "attribute" };
@@ -658,6 +715,8 @@ void ResTypeParserTester::pr_fx (cstr label, const ItemEffectsStruct& e) {
                 case ItemEffectBoosterType::MAX_UNIT_SIZE: tname = "MAX_UNIT_SIZE"; break;
                 case ItemEffectBoosterType::LAND_MVT_PTS: tname = "LAND_MVT_PTS"; break;
                 case ItemEffectBoosterType::SEA_MVT_PTS: tname = "SEA_MVT_PTS"; break;
+                case ItemEffectBoosterType::ARMY_GENERAL_LIMIT: tname = "ARMY_GENERAL_LIMIT"; break;
+                case ItemEffectBoosterType::CIVIC_LIMIT: tname = "CIVIC_LIMIT"; break;
                 default: break;
             }
             const char* sc = "?";
@@ -885,6 +944,8 @@ int ResTypeParserTester::run () {
     cbs.city_job_name_to_idx = st_city_job_n2i;
     cbs.civ_name_to_idx = st_civ_n2i;
     cbs.civ_trait_name_to_idx = st_civ_trait_n2i;
+    cbs.civic_type_name_to_idx = st_civic_type_n2i;
+    cbs.civic_name_to_idx = st_civic_n2i;
     cbs.resource_name_to_idx = st_resource_n2i;
     cbs.res_dist_name_to_idx = st_res_dist_n2i;
     cbs.res_type_name_to_idx = st_res_type_n2i;
@@ -894,6 +955,7 @@ int ResTypeParserTester::run () {
     cbs.tech_name_to_idx = st_tech_n2i;
     cbs.unit_action_name_to_idx = st_unit_action_n2i;
     cbs.unit_role_name_to_idx = st_unit_role_n2i;
+    cbs.city_role_name_to_idx = st_city_role_n2i;
     cbs.unit_type_name_to_idx = st_unit_type_n2i;
     cbs.unit_domain_name_to_idx = st_unit_domain_n2i;
     cbs.unit_level_name_to_idx = st_unit_level_n2i;
@@ -919,6 +981,8 @@ int ResTypeParserTester::run () {
     StringManager city_job_items;
     StringManager civ_items;
     StringManager civ_trait_items;
+    StringManager civic_type_items;
+    StringManager civic_items;
     StringManager resource_items;
     StringManager res_dist_items;
     StringManager res_type_items;
@@ -928,6 +992,7 @@ int ResTypeParserTester::run () {
     StringManager tech_items;
     StringManager unit_action_items;
     StringManager unit_role_items;
+    StringManager city_role_items;
     StringManager unit_type_items;
     StringManager unit_domain_items;
     StringManager unit_level_items;
@@ -953,6 +1018,8 @@ int ResTypeParserTester::run () {
     ld_sm(city_job_items, paths.get_path_to_city_jobs());
     ld_sm(civ_items, paths.get_path_to_civs());
     ld_sm(civ_trait_items, paths.get_path_to_civ_traits());
+    ld_sm(civic_type_items, paths.get_path_to_civic_types());
+    ld_sm(civic_items, paths.get_path_to_civics());
     ld_sm(resource_items, paths.get_path_to_resources());
     ld_sm(res_dist_items, paths.get_path_to_res_dists());
     ld_sm(res_type_items, paths.get_path_to_res_types());
@@ -962,6 +1029,7 @@ int ResTypeParserTester::run () {
     ld_sm(tech_items, paths.get_path_to_techs());
     ld_sm(unit_action_items, paths.get_path_to_unit_actions());
     ld_sm(unit_role_items, paths.get_path_to_unit_roles());
+    ld_sm(city_role_items, paths.get_path_to_city_roles());
     ld_sm(unit_type_items, paths.get_path_to_unit_types());
     ld_sm(unit_domain_items, paths.get_path_to_unit_domains());
     ld_sm(unit_level_items, paths.get_path_to_unit_levels());
@@ -990,6 +1058,8 @@ int ResTypeParserTester::run () {
     DataParserBase city_job_parser(city_job_items, cbs);
     DataParserBase civ_parser(civ_items, cbs);
     DataParserBase civ_trait_parser(civ_trait_items, cbs);
+    DataParserBase civic_type_parser(civic_type_items, cbs);
+    DataParserBase civic_parser(civic_items, cbs);
     DataParserBase resource_parser(resource_items, cbs);
     DataParserBase res_dist_parser(res_dist_items, cbs);
     DataParserBase res_type_parser(res_type_items, cbs);
@@ -999,6 +1069,7 @@ int ResTypeParserTester::run () {
     DataParserBase tech_parser(tech_items, cbs);
     DataParserBase unit_action_parser(unit_action_items, cbs);
     DataParserBase unit_role_parser(unit_role_items, cbs);
+    DataParserBase city_role_parser(city_role_items, cbs);
     DataParserBase unit_type_parser(unit_type_items, cbs);
     DataParserBase unit_domain_parser(unit_domain_items, cbs);
     DataParserBase unit_level_parser(unit_level_items, cbs);
@@ -1022,6 +1093,8 @@ int ResTypeParserTester::run () {
     m_city_job_psr = &city_job_parser;
     m_civ_psr = &civ_parser;
     m_civ_trait_psr = &civ_trait_parser;
+    m_civic_type_psr = &civic_type_parser;
+    m_civic_psr = &civic_parser;
     m_resource_psr = &resource_parser;
     m_res_dist_psr = &res_dist_parser;
     m_res_type_psr = &res_type_parser;
@@ -1031,6 +1104,7 @@ int ResTypeParserTester::run () {
     m_tech_psr = &tech_parser;
     m_unit_action_psr = &unit_action_parser;
     m_unit_role_psr = &unit_role_parser;
+    m_city_role_psr = &city_role_parser;
     m_unit_type_psr = &unit_type_parser;
     m_unit_domain_psr = &unit_domain_parser;
     m_unit_level_psr = &unit_level_parser;

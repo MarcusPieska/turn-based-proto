@@ -15,7 +15,7 @@
 #include "tile_imp_helper.h"
 #include "worker_guidance.h"
 #include "city_tile_manager.h"
-#include "city_border.h"
+#include "flood_border_claim.h"
 #include "city_connector.h"
 #include "job_count_array.h"
 #include "tech_age_mng.h"
@@ -29,7 +29,13 @@ void GameState::clear () {
         for (u16 i = 0; i < m_player_n; ++i) {
             delete[] m_player_states[i].m_small_wonder_city;
             m_player_states[i].m_small_wonder_city = nullptr;
-            
+            delete[] m_player_states[i].m_small_wonder_plan;
+            m_player_states[i].m_small_wonder_plan = nullptr;
+            delete[] m_player_states[i].m_city_roles;
+            m_player_states[i].m_city_roles = nullptr;
+            m_player_states[i].m_city_role_n = 0;
+            m_player_states[i].m_city_role_cap = 0;
+
             delete m_player_states[i].m_explored_overlay;
             m_player_states[i].m_explored_overlay = nullptr;
            
@@ -82,7 +88,7 @@ void GameState::clear () {
     WorkerGuidance::bind_statics(nullptr);
     TileImpHelper::bind_statics(nullptr);
     CityTileManager::bind_cities(nullptr);
-    CityBorder::bind_map(nullptr);
+    FloodBorderClaim::bind_map(nullptr);
     City::bind_wonder_cities(nullptr);
     City::bind_player_states(nullptr, 0);
     m_statics = nullptr;

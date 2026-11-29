@@ -100,21 +100,36 @@ static void test_orderings () {
     const u16 n = BuildingTraitOrderings::building_n();
     note_result(n == g_rt_statics->building().get_item_count(), "building_n matches");
 
+    u8 lucky_diff = 0;
     for (u16 ti = 0; ti < CivTraitAffinity::k_n; ++ti) {
         u8 seen[256];
+        u8 seen_l[256];
         std::memset(seen, 0, sizeof(seen));
+        std::memset(seen_l, 0, sizeof(seen_l));
         note_result(n <= 256, "building_n fits seen buf");
         u8 ok_perm = 1;
+        u8 ok_lucky = 1;
         for (u16 s = 0; s < n; ++s) {
             const u16 b = BuildingTraitOrderings::at(ti, s);
+            const u16 bl = BuildingTraitOrderings::at(ti, s, true);
             if (b >= n || seen[b] != 0) {
                 ok_perm = 0;
                 break;
             }
+            if (bl >= n || seen_l[bl] != 0) {
+                ok_lucky = 0;
+                break;
+            }
             seen[b] = 1;
+            seen_l[bl] = 1;
+            if (b != bl) {
+                lucky_diff = 1;
+            }
         }
         note_result(ok_perm != 0, "ordering is permutation");
+        note_result(ok_lucky != 0, "lucky ordering is permutation");
     }
+    note_result(lucky_diff != 0, "lucky orderings differ from normal");
 
     std::printf("\nbuilding orderings (first 12):\n");
     for (u16 ti = 0; ti < CivTraitAffinity::k_n; ++ti) {

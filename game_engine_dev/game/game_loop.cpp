@@ -9,7 +9,7 @@
 #include <cstring>
 #include "build_adds_array.h"
 #include "city.h"
-#include "city_border.h"
+#include "flood_border_claim.h"
 #include "city_muster_grad.h"
 #include "empire_muster.h"
 
@@ -21,6 +21,7 @@
 #endif
 
 #include "city_tracer.h"
+#include "city_role_assigner.h"
 #include "city_turn_handler.h"
 #include "combat_mng.h"
 #include "defensive_unit_turn_handler.h"
@@ -131,7 +132,7 @@ static void claim_city_borders (GameState& state) {
         if (c == nullptr || c->get_owner() == U16_KEY_NULL) {
             continue;
         }
-        CityBorder::claim_expand(c->get_x(), c->get_y(), 0, k_claim_cult, static_cast<u8>(c->get_owner()));
+        FloodBorderClaim::claim_expand(c->get_x(), c->get_y(), 0, k_claim_cult, static_cast<u8>(c->get_owner()));
     }
 }
 
@@ -189,6 +190,7 @@ static void run_city_turns (GameState& state) {
         ps.m_free_naval_unit_support = 0;
         ps.m_land_unit_upkeep_needed = 0;
         ps.m_naval_unit_upkeep_needed = 0;
+        CityRoleAssigner::handle(state, p);
     }
     const u16 cn = state.m_cities.get_city_count();
     for (u16 i = 0; i < cn; ++i) {

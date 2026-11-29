@@ -17,6 +17,7 @@
 #include "item_effects.h"
 #include "res_placement.h"
 #include "combat_mod.h"
+#include "booster_type_list.h"
 #include "game_primitives.h"
 #include "static_string_pool.h"
 

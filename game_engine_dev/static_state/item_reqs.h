@@ -21,7 +21,9 @@ typedef enum ItemReqType {
     ITEM_REQ_TYPE_CIV = 4,
     ITEM_REQ_TYPE_BUILDING = 5,
     ITEM_REQ_TYPE_TILE = 6,
-    ITEM_REQ_TYPE_CIV_TRAIT = 7
+    ITEM_REQ_TYPE_CIV_TRAIT = 7,
+    ITEM_REQ_TYPE_SMALL_WONDER = 8,
+    ITEM_REQ_TYPE_WONDER = 9
 } ItemReqType;
 
 typedef enum TileReqKind {

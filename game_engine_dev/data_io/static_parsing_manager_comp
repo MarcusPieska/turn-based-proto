@@ -44,6 +44,7 @@ g++ $INC -c tech_age_parser.cpp -o tech_age_parser.o
 g++ $INC -c tech_parser.cpp -o tech_parser.o
 g++ $INC -c unit_action_parser.cpp -o unit_action_parser.o
 g++ $INC -c unit_role_parser.cpp -o unit_role_parser.o
+g++ $INC -c city_role_parser.cpp -o city_role_parser.o
 g++ $INC -c unit_type_parser.cpp -o unit_type_parser.o
 g++ $INC -c unit_domain_parser.cpp -o unit_domain_parser.o
 g++ $INC -c unit_level_parser.cpp -o unit_level_parser.o
@@ -96,6 +97,8 @@ g++ $INC $CXXFLAGS -c ../static_state/unit_action_static_data.cpp -o unit_action
 g++ $INC $CXXFLAGS -c ../static_state/unit_action_static_data_load.cpp -o unit_action_static_data_load.o
 g++ $INC $CXXFLAGS -c ../static_state/unit_role_static_data.cpp -o unit_role_static_data.o
 g++ $INC $CXXFLAGS -c ../static_state/unit_role_static_data_load.cpp -o unit_role_static_data_load.o
+g++ $INC $CXXFLAGS -c ../static_state/city_role_static_data.cpp -o city_role_static_data.o
+g++ $INC $CXXFLAGS -c ../static_state/city_role_static_data_load.cpp -o city_role_static_data_load.o
 g++ $INC $CXXFLAGS -c ../static_state/unit_type_static_data.cpp -o unit_type_static_data.o
 g++ $INC $CXXFLAGS -c ../static_state/unit_type_static_data_load.cpp -o unit_type_static_data_load.o
 g++ $INC $CXXFLAGS -c ../static_state/unit_domain_static_data.cpp -o unit_domain_static_data.o
@@ -184,6 +187,7 @@ g++ $CXXFLAGS -o static_parsing_manager_tester \
     tech_parser.o \
     unit_action_parser.o \
     unit_role_parser.o \
+    city_role_parser.o \
     unit_type_parser.o \
     unit_domain_parser.o \
     unit_level_parser.o \
@@ -235,6 +239,8 @@ g++ $CXXFLAGS -o static_parsing_manager_tester \
     unit_action_static_data_load.o \
     unit_role_static_data.o \
     unit_role_static_data_load.o \
+    city_role_static_data.o \
+    city_role_static_data_load.o \
     unit_type_static_data.o \
     unit_type_static_data_load.o \
     unit_domain_static_data.o \
@@ -323,6 +329,7 @@ g++ $INC -c tech_age_parser.cpp -o tech_age_parser.o
 g++ $INC -c tech_parser.cpp -o tech_parser.o
 g++ $INC -c unit_action_parser.cpp -o unit_action_parser.o
 g++ $INC -c unit_role_parser.cpp -o unit_role_parser.o
+g++ $INC -c city_role_parser.cpp -o city_role_parser.o
 g++ $INC -c unit_type_parser.cpp -o unit_type_parser.o
 g++ $INC -c unit_domain_parser.cpp -o unit_domain_parser.o
 g++ $INC -c unit_level_parser.cpp -o unit_level_parser.o
@@ -375,6 +382,8 @@ g++ $INC $CXXFLAGS -c ../static_state/unit_action_static_data.cpp -o unit_action
 g++ $INC $CXXFLAGS -c ../static_state/unit_action_static_data_load.cpp -o unit_action_static_data_load.o
 g++ $INC $CXXFLAGS -c ../static_state/unit_role_static_data.cpp -o unit_role_static_data.o
 g++ $INC $CXXFLAGS -c ../static_state/unit_role_static_data_load.cpp -o unit_role_static_data_load.o
+g++ $INC $CXXFLAGS -c ../static_state/city_role_static_data.cpp -o city_role_static_data.o
+g++ $INC $CXXFLAGS -c ../static_state/city_role_static_data_load.cpp -o city_role_static_data_load.o
 g++ $INC $CXXFLAGS -c ../static_state/unit_type_static_data.cpp -o unit_type_static_data.o
 g++ $INC $CXXFLAGS -c ../static_state/unit_type_static_data_load.cpp -o unit_type_static_data_load.o
 g++ $INC $CXXFLAGS -c ../static_state/unit_domain_static_data.cpp -o unit_domain_static_data.o
@@ -463,6 +472,7 @@ g++ $CXXFLAGS $OPT -o static_parsing_manager_opt_tester \
     tech_parser.o \
     unit_action_parser.o \
     unit_role_parser.o \
+    city_role_parser.o \
     unit_type_parser.o \
     unit_domain_parser.o \
     unit_level_parser.o \
@@ -514,6 +524,8 @@ g++ $CXXFLAGS $OPT -o static_parsing_manager_opt_tester \
     unit_action_static_data_load.o \
     unit_role_static_data.o \
     unit_role_static_data_load.o \
+    city_role_static_data.o \
+    city_role_static_data_load.o \
     unit_type_static_data.o \
     unit_type_static_data_load.o \
     unit_domain_static_data.o \
@@ -603,6 +615,7 @@ rm \
     tech_parser.o \
     unit_action_parser.o \
     unit_role_parser.o \
+    city_role_parser.o \
     unit_type_parser.o \
     unit_domain_parser.o \
     unit_level_parser.o \
@@ -654,6 +667,8 @@ rm \
     unit_action_static_data_load.o \
     unit_role_static_data.o \
     unit_role_static_data_load.o \
+    city_role_static_data.o \
+    city_role_static_data_load.o \
     unit_type_static_data.o \
     unit_type_static_data_load.o \
     unit_domain_static_data.o \

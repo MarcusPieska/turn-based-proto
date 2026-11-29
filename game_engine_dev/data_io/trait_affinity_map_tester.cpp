@@ -53,9 +53,12 @@ int main () {
     StringManager trait_parts;
     for (u16 i = 0; i < map.get_row_count(); ++i) {
         const TraitAffinityRowStruct& row = map.get_row(i);
-        printf("%s : %u", map.get_token_name(i), row.m_base);
+        printf("%s : weight(All, %u)", map.get_token_name(i), row.m_base);
+        if (row.m_lucky != 0) {
+            printf(" : weight(Lucky, %u)", row.m_lucky);
+        }
         for (u8 t = 0; t < row.m_trait_n; ++t) {
-            printf(" : %s", trait_name(civ_trait_items, row.m_traits[t], trait_parts));
+            printf(" : weight(%s, %u)", trait_name(civ_trait_items, row.m_traits[t], trait_parts), row.m_trait_w[t]);
         }
         printf("\n");
     }

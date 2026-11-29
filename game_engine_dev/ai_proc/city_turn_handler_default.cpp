@@ -40,6 +40,9 @@ static void pick_prod (GameState& state, u16 city_idx, City* city) {
             return;
         }
     }
+    if (CityTurnHandler_Core::try_pick_planned_sw(state, city_idx, city)) {
+        return;
+    }
     BitArrayCL* blds = city->get_buildable_buildings(city_idx, techs, &civ);
     if (blds != nullptr) {
         const u32 bn = blds->get_count();

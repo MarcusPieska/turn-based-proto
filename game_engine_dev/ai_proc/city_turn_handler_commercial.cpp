@@ -41,6 +41,9 @@ static void pick_prod (GameState& state, u16 city_idx, City* city) {
             return;
         }
     }
+    if (CityTurnHandler_Core::try_pick_planned_sw(state, city_idx, city)) {
+        return;
+    }
     BitArrayCL* blds = city->get_buildable_buildings(city_idx, techs, &civ);
     if (blds != nullptr) {
         const u32 bn = blds->get_count();
@@ -49,7 +52,7 @@ static void pick_prod (GameState& state, u16 city_idx, City* city) {
                 blds->clear_bit(i);
             }
         }
-        const u16 pick = BuildingTraitOrderings::pick(*blds, static_cast<u16>(CivTrait::Commercial));
+        const u16 pick = BuildingTraitOrderings::pick(*blds, static_cast<u16>(CivTrait::Commercial), ps.m_lucky != 0u);
         if (pick != U16_KEY_NULL) {
             city->build_building(pick);
             return;

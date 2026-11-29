@@ -24,7 +24,7 @@
 //
 //================================================================================================================================
 
-static const u16 LOG_NEED_N = 100u;
+static const u16 LOG_NEED_N = 103u;
 
 struct LogNeedMask {
     u8 m_new_turn;
@@ -122,6 +122,9 @@ struct LogNeedMask {
     u8 m_player_research_perc;
     u8 m_player_tech_discover;
     u8 m_player_civic_adopt;
+    u8 m_city_role_assign;
+    u8 m_sw_plan;
+    u8 m_sw_plan_build;
     u8 m_unit_state;
     u8 m_army_info;
     u8 m_unit_type_count;
@@ -233,6 +236,9 @@ inline LogNeedMask::LogNeedMask ()
       m_player_research_perc(0),
       m_player_tech_discover(0),
       m_player_civic_adopt(0),
+      m_city_role_assign(0),
+      m_sw_plan(0),
+      m_sw_plan_build(0),
       m_unit_state(0),
       m_army_info(0),
       m_unit_type_count(0),
@@ -359,6 +365,9 @@ inline cstr LogNeedMask::nm (u16 i) {
         "PlayerResearchPerc",
         "PlayerTechDiscover",
         "PlayerCivicAdopt",
+        "CityRoleAssign",
+        "SwPlan",
+        "SwPlanBuild",
         "UnitState",
         "ArmyInfo",
         "UnitTypeCount",
@@ -844,6 +853,21 @@ inline bool LogNeedMask::on (u16 i) {
         0u,
 #endif
 #if defined(LOG_DBG_SO_BUILD) || defined(LOG_DBG_FORCE_ALL) || (defined(LOG_DBG_ENABLE) && defined(ENABLED_LOG_PLAYER_CIVIC_ADOPT))
+        1u,
+#else
+        0u,
+#endif
+#if defined(LOG_DBG_SO_BUILD) || defined(LOG_DBG_FORCE_ALL) || (defined(LOG_DBG_ENABLE) && defined(ENABLED_LOG_CITY_ROLE_ASSIGN))
+        1u,
+#else
+        0u,
+#endif
+#if defined(LOG_DBG_SO_BUILD) || defined(LOG_DBG_FORCE_ALL) || (defined(LOG_DBG_ENABLE) && defined(ENABLED_LOG_SW_PLAN))
+        1u,
+#else
+        0u,
+#endif
+#if defined(LOG_DBG_SO_BUILD) || defined(LOG_DBG_FORCE_ALL) || (defined(LOG_DBG_ENABLE) && defined(ENABLED_LOG_SW_PLAN_BUILD))
         1u,
 #else
         0u,

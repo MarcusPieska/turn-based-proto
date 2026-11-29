@@ -48,6 +48,7 @@ const DataParserBase* g_tech_age_name_parser = nullptr;
 const DataParserBase* g_tech_name_parser = nullptr;
 const DataParserBase* g_unit_action_name_parser = nullptr;
 const DataParserBase* g_unit_role_name_parser = nullptr;
+const DataParserBase* g_city_role_name_parser = nullptr;
 const DataParserBase* g_unit_type_name_parser = nullptr;
 const DataParserBase* g_unit_domain_name_parser = nullptr;
 const DataParserBase* g_unit_level_name_parser = nullptr;
@@ -134,6 +135,10 @@ u16 cb_unit_action_name_to_idx (cstr name) {
 
 u16 cb_unit_role_name_to_idx (cstr name) {
     return g_unit_role_name_parser->name_to_idx(name);
+}
+
+u16 cb_city_role_name_to_idx (cstr name) {
+    return g_city_role_name_parser->name_to_idx(name);
 }
 
 u16 cb_unit_type_name_to_idx (cstr name) {
@@ -224,6 +229,7 @@ StaticParsingManager::StaticParsingManager (cstr path_offset) :
     m_tech_items(),
     m_unit_action_items(),
     m_unit_role_items(),
+    m_city_role_items(),
     m_unit_type_items(),
     m_unit_domain_items(),
     m_unit_level_items(),
@@ -258,6 +264,7 @@ StaticParsingManager::StaticParsingManager (cstr path_offset) :
     m_tech_name_parser(nullptr),
     m_unit_action_name_parser(nullptr),
     m_unit_role_name_parser(nullptr),
+    m_city_role_name_parser(nullptr),
     m_unit_type_name_parser(nullptr),
     m_unit_domain_name_parser(nullptr),
     m_unit_level_name_parser(nullptr),
@@ -298,6 +305,7 @@ StaticParsingManager::StaticParsingManager (cstr path_offset) :
     m_tech_data(nullptr),
     m_unit_action_data(nullptr),
     m_unit_role_data(nullptr),
+    m_city_role_data(nullptr),
     m_unit_type_data(nullptr),
     m_unit_domain_data(nullptr),
     m_unit_level_data(nullptr),
@@ -371,6 +379,9 @@ StaticParsingManager::StaticParsingManager (cstr path_offset) :
     m_unit_role_items.load_file_content(m_paths.get_path_to_unit_roles());
     m_unit_role_items.split_string_by_char(0, '\n');
     DataParserBase::normalize_lines(m_unit_role_items);
+    m_city_role_items.load_file_content(m_paths.get_path_to_city_roles());
+    m_city_role_items.split_string_by_char(0, '\n');
+    DataParserBase::normalize_lines(m_city_role_items);
     m_unit_type_items.load_file_content(m_paths.get_path_to_unit_types());
     m_unit_type_items.split_string_by_char(0, '\n');
     DataParserBase::normalize_lines(m_unit_type_items);
@@ -437,6 +448,7 @@ StaticParsingManager::StaticParsingManager (cstr path_offset) :
     m_tech_name_parser = new DataParserBase(m_tech_items, NameToIdxCbs());
     m_unit_action_name_parser = new DataParserBase(m_unit_action_items, NameToIdxCbs());
     m_unit_role_name_parser = new DataParserBase(m_unit_role_items, NameToIdxCbs());
+    m_city_role_name_parser = new DataParserBase(m_city_role_items, NameToIdxCbs());
     m_unit_type_name_parser = new DataParserBase(m_unit_type_items, NameToIdxCbs());
     m_unit_domain_name_parser = new DataParserBase(m_unit_domain_items, NameToIdxCbs());
     m_unit_level_name_parser = new DataParserBase(m_unit_level_items, NameToIdxCbs());
@@ -477,6 +489,7 @@ StaticParsingManager::~StaticParsingManager () {
     delete m_tech_name_parser;
     delete m_unit_action_name_parser;
     delete m_unit_role_name_parser;
+    delete m_city_role_name_parser;
     delete m_unit_type_name_parser;
     delete m_unit_domain_name_parser;
     delete m_unit_level_name_parser;
@@ -636,6 +649,14 @@ const UnitRoleStaticDataStruct* StaticParsingManager::get_unit_role_data () cons
 
 u16 StaticParsingManager::get_unit_role_count () const {
     return safe_size_to_u16(m_unit_role_items.get_string_count());
+}
+
+const CityRoleStaticDataStruct* StaticParsingManager::get_city_role_data () const {
+    return m_city_role_data;
+}
+
+u16 StaticParsingManager::get_city_role_count () const {
+    return safe_size_to_u16(m_city_role_items.get_string_count());
 }
 
 const UnitTypeStaticDataStruct* StaticParsingManager::get_unit_type_data () const {
@@ -829,6 +850,10 @@ const DataParserBase& StaticParsingManager::get_unit_role_name_parser () const {
     return *m_unit_role_name_parser;
 }
 
+const DataParserBase& StaticParsingManager::get_city_role_name_parser () const {
+    return *m_city_role_name_parser;
+}
+
 const DataParserBase& StaticParsingManager::get_unit_type_name_parser () const {
     return *m_unit_type_name_parser;
 }
@@ -940,6 +965,7 @@ void StaticParsingManager::build_name_to_idx_callbacks () {
     g_tech_name_parser = m_tech_name_parser;
     g_unit_action_name_parser = m_unit_action_name_parser;
     g_unit_role_name_parser = m_unit_role_name_parser;
+    g_city_role_name_parser = m_city_role_name_parser;
     g_unit_type_name_parser = m_unit_type_name_parser;
     g_unit_domain_name_parser = m_unit_domain_name_parser;
     g_unit_level_name_parser = m_unit_level_name_parser;
@@ -974,6 +1000,7 @@ void StaticParsingManager::build_name_to_idx_callbacks () {
     m_name_to_idx_cbs.tech_name_to_idx = cb_tech_name_to_idx;
     m_name_to_idx_cbs.unit_action_name_to_idx = cb_unit_action_name_to_idx;
     m_name_to_idx_cbs.unit_role_name_to_idx = cb_unit_role_name_to_idx;
+    m_name_to_idx_cbs.city_role_name_to_idx = cb_city_role_name_to_idx;
     m_name_to_idx_cbs.unit_type_name_to_idx = cb_unit_type_name_to_idx;
     m_name_to_idx_cbs.unit_domain_name_to_idx = cb_unit_domain_name_to_idx;
     m_name_to_idx_cbs.unit_level_name_to_idx = cb_unit_level_name_to_idx;
@@ -990,7 +1017,7 @@ void StaticParsingManager::build_name_to_idx_callbacks () {
     m_name_to_idx_cbs.tile_yield_type_name_to_idx = cb_tile_yield_type_name_to_idx;
     m_name_to_idx_cbs.improvement_yield_name_to_idx = cb_improvement_yield_name_to_idx;
 
-    m_callback_count = 33;
+    m_callback_count = 34;
     DataParserBase::set_item_effect_handler(&m_name_to_idx_cbs, &m_effect_items);
 }
 
@@ -1013,6 +1040,7 @@ void StaticParsingManager::parse_supported_data () {
     TechParser tech_parser(m_tech_items, m_name_to_idx_cbs);
     UnitActionParser unit_action_parser(m_unit_action_items, m_name_to_idx_cbs);
     UnitRoleParser unit_role_parser(m_unit_role_items, m_name_to_idx_cbs);
+    CityRoleParser city_role_parser(m_city_role_items, m_name_to_idx_cbs);
     UnitTypeParser unit_type_parser(m_unit_type_items, m_name_to_idx_cbs);
     UnitDomainParser unit_domain_parser(m_unit_domain_items, m_name_to_idx_cbs);
     UnitLevelParser unit_level_parser(m_unit_level_items, m_name_to_idx_cbs);
@@ -1047,6 +1075,7 @@ void StaticParsingManager::parse_supported_data () {
     m_tech_data = tech_parser.parse_data_dependencies();
     m_unit_action_data = unit_action_parser.parse_data_dependencies();
     m_unit_role_data = unit_role_parser.parse_data_dependencies();
+    m_city_role_data = city_role_parser.parse_data_dependencies();
     m_unit_type_data = unit_type_parser.parse_data_dependencies();
     m_unit_domain_data = unit_domain_parser.parse_data_dependencies();
     m_unit_level_data = unit_level_parser.parse_data_dependencies();

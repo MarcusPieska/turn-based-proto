@@ -88,6 +88,7 @@ void print_item_counts (const StaticParsingManager& parser) {
     print_u16_member("tech", parser.get_tech_count());
     print_u16_member("unit_action", parser.get_unit_action_count());
     print_u16_member("unit_role", parser.get_unit_role_count());
+    print_u16_member("city_role", parser.get_city_role_count());
     print_u16_member("unit_type", parser.get_unit_type_count());
     print_u16_member("unit_domain", parser.get_unit_domain_count());
     print_u16_member("unit_level", parser.get_unit_level_count());
@@ -124,6 +125,12 @@ u16 get_req_limit_for_type (const StaticParsingManager& parser, u8 req_type) {
     }
     if (req_type == ITEM_REQ_TYPE_CIV_TRAIT) {
         return parser.get_civ_trait_count();
+    }
+    if (req_type == ITEM_REQ_TYPE_SMALL_WONDER) {
+        return parser.get_small_wonder_count();
+    }
+    if (req_type == ITEM_REQ_TYPE_WONDER) {
+        return parser.get_wonder_count();
     }
     return 0;
 }

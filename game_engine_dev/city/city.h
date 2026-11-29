@@ -35,7 +35,8 @@ typedef struct MiscCityData {
     u64 m_new_muster_flood : 1; // 1 = seat muster flood since last reach verify
     u64 m_in_muster_reach : 1; // 1 = city walks to seat muster city on shared board
     u64 m_barraged : 1; // 1 = barraged this turn; restore_defense skips once then clears
-    u64 m_unused : 15;
+    u64 m_needs_small_wonders : 1; // 1 = planned small wonder(s) still unbuilt for this city
+    u64 m_unused : 14;
 } MiscCityData;
 
 class alignas(8) City {
@@ -112,6 +113,8 @@ public:
     void set_defense_deduction (u16 v);
     void set_barraged (u8 v);
     void restore_defense ();
+    bool needs_small_wonders () const;
+    void set_needs_small_wonders (bool v);
 
     bool finish_if_ready (u16 city_idx);
     bool has_building (u16 city_idx, u16 building_idx) const;

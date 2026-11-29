@@ -29,6 +29,8 @@
 #include "city_job_static_data.h"
 #include "civ_static_data.h"
 #include "civ_trait_static_data.h"
+#include "civic_type_static_data.h"
+#include "civic_static_data.h"
 #include "resource_static_data.h"
 #include "res_dist_static_data.h"
 #include "res_type_static_data.h"
@@ -38,6 +40,7 @@
 #include "tech_static_data.h"
 #include "unit_action_static_data.h"
 #include "unit_role_static_data.h"
+#include "city_role_static_data.h"
 #include "unit_type_static_data.h"
 #include "unit_domain_static_data.h"
 #include "unit_level_static_data.h"
@@ -74,6 +77,8 @@ public:
     void set_city_job_sd (const CityJobStaticData* sd);
     void set_civ_sd (const CivStaticData* sd);
     void set_civ_trait_sd (const CivTraitStaticData* sd);
+    void set_civic_type_sd (const CivicTypeStaticData* sd);
+    void set_civic_sd (const CivicStaticData* sd);
     void set_resource_sd (const ResourceStaticData* sd);
     void set_res_dist_sd (const ResDistStaticData* sd);
     void set_res_type_sd (const ResTypeStaticData* sd);
@@ -83,6 +88,7 @@ public:
     void set_tech_sd (const TechStaticData* sd);
     void set_unit_action_sd (const UnitActionStaticData* sd);
     void set_unit_role_sd (const UnitRoleStaticData* sd);
+    void set_city_role_sd (const CityRoleStaticData* sd);
     void set_unit_type_sd (const UnitTypeStaticData* sd);
     void set_unit_domain_sd (const UnitDomainStaticData* sd);
     void set_unit_level_sd (const UnitLevelStaticData* sd);
@@ -112,6 +118,8 @@ private:
     const CityJobStaticData* m_city_job_sd;
     const CivStaticData* m_civ_sd;
     const CivTraitStaticData* m_civ_trait_sd;
+    const CivicTypeStaticData* m_civic_type_sd;
+    const CivicStaticData* m_civic_sd;
     const ResourceStaticData* m_resource_sd;
     const ResDistStaticData* m_res_dist_sd;
     const ResTypeStaticData* m_res_type_sd;
@@ -121,6 +129,7 @@ private:
     const TechStaticData* m_tech_sd;
     const UnitActionStaticData* m_unit_action_sd;
     const UnitRoleStaticData* m_unit_role_sd;
+    const CityRoleStaticData* m_city_role_sd;
     const UnitTypeStaticData* m_unit_type_sd;
     const UnitDomainStaticData* m_unit_domain_sd;
     const UnitLevelStaticData* m_unit_level_sd;
@@ -144,6 +153,8 @@ private:
     const DataParserBase* m_city_job_psr;
     const DataParserBase* m_civ_psr;
     const DataParserBase* m_civ_trait_psr;
+    const DataParserBase* m_civic_type_psr;
+    const DataParserBase* m_civic_psr;
     const DataParserBase* m_resource_psr;
     const DataParserBase* m_res_dist_psr;
     const DataParserBase* m_res_type_psr;
@@ -153,6 +164,7 @@ private:
     const DataParserBase* m_tech_psr;
     const DataParserBase* m_unit_action_psr;
     const DataParserBase* m_unit_role_psr;
+    const DataParserBase* m_city_role_psr;
     const DataParserBase* m_unit_type_psr;
     const DataParserBase* m_unit_domain_psr;
     const DataParserBase* m_unit_level_psr;
@@ -178,6 +190,8 @@ private:
     static u16 st_city_job_n2i (cstr name);
     static u16 st_civ_n2i (cstr name);
     static u16 st_civ_trait_n2i (cstr name);
+    static u16 st_civic_type_n2i (cstr name);
+    static u16 st_civic_n2i (cstr name);
     static u16 st_resource_n2i (cstr name);
     static u16 st_res_dist_n2i (cstr name);
     static u16 st_res_type_n2i (cstr name);
@@ -187,6 +201,7 @@ private:
     static u16 st_tech_n2i (cstr name);
     static u16 st_unit_action_n2i (cstr name);
     static u16 st_unit_role_n2i (cstr name);
+    static u16 st_city_role_n2i (cstr name);
     static u16 st_unit_type_n2i (cstr name);
     static u16 st_unit_domain_n2i (cstr name);
     static u16 st_unit_level_n2i (cstr name);

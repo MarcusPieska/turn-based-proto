@@ -19,6 +19,8 @@
 #include "city_job_parser_tester.h"
 #include "civ_parser_tester.h"
 #include "civ_trait_parser_tester.h"
+#include "civic_type_parser_tester.h"
+#include "civic_parser_tester.h"
 #include "resource_parser_tester.h"
 #include "res_dist_parser_tester.h"
 #include "res_type_parser_tester.h"
@@ -28,6 +30,7 @@
 #include "tech_parser_tester.h"
 #include "unit_action_parser_tester.h"
 #include "unit_role_parser_tester.h"
+#include "city_role_parser_tester.h"
 #include "unit_type_parser_tester.h"
 #include "unit_domain_parser_tester.h"
 #include "unit_level_parser_tester.h"
@@ -62,6 +65,8 @@ public:
     CityJobParserTester& city_job () { return m_city_job; }
     CivParserTester& civ () { return m_civ; }
     CivTraitParserTester& civ_trait () { return m_civ_trait; }
+    CivicTypeParserTester& civic_type () { return m_civic_type; }
+    CivicParserTester& civic () { return m_civic; }
     ResourceParserTester& resource () { return m_resource; }
     ResDistParserTester& res_dist () { return m_res_dist; }
     ResTypeParserTester& res_type () { return m_res_type; }
@@ -71,6 +76,7 @@ public:
     TechParserTester& tech () { return m_tech; }
     UnitActionParserTester& unit_action () { return m_unit_action; }
     UnitRoleParserTester& unit_role () { return m_unit_role; }
+    CityRoleParserTester& city_role () { return m_city_role; }
     UnitTypeParserTester& unit_type () { return m_unit_type; }
     UnitDomainParserTester& unit_domain () { return m_unit_domain; }
     UnitLevelParserTester& unit_level () { return m_unit_level; }
@@ -97,6 +103,8 @@ private:
     CityJobParserTester m_city_job;
     CivParserTester m_civ;
     CivTraitParserTester m_civ_trait;
+    CivicTypeParserTester m_civic_type;
+    CivicParserTester m_civic;
     ResourceParserTester m_resource;
     ResDistParserTester m_res_dist;
     ResTypeParserTester m_res_type;
@@ -106,6 +114,7 @@ private:
     TechParserTester m_tech;
     UnitActionParserTester m_unit_action;
     UnitRoleParserTester m_unit_role;
+    CityRoleParserTester m_city_role;
     UnitTypeParserTester m_unit_type;
     UnitDomainParserTester m_unit_domain;
     UnitLevelParserTester m_unit_level;

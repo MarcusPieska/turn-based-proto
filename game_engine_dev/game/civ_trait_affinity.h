@@ -26,6 +26,7 @@ public:
 
     static CivTrait pref (CivTrait owner, u16 rank);
     static u16 rank_of (CivTrait owner, CivTrait target);
+    static u16 ring_dist (CivTrait a, CivTrait b);
     static i8 affinity (CivTrait owner, CivTrait target);
     static i32 received_score (CivTrait target);
     static void received_scores (i32* out_scores);

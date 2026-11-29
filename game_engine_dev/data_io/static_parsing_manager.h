@@ -36,6 +36,7 @@ class StaticBitBank;
 #include "tech_parser.h"
 #include "unit_action_parser.h"
 #include "unit_role_parser.h"
+#include "city_role_parser.h"
 #include "unit_type_parser.h"
 #include "unit_domain_parser.h"
 #include "unit_level_parser.h"
@@ -70,6 +71,7 @@ class StaticBitBank;
 #include "tech_static_data.h"
 #include "unit_action_static_data.h"
 #include "unit_role_static_data.h"
+#include "city_role_static_data.h"
 #include "unit_type_static_data.h"
 #include "unit_domain_static_data.h"
 #include "unit_level_static_data.h"
@@ -169,6 +171,10 @@ public:
 
     u16 get_unit_role_count () const;
 
+    const CityRoleStaticDataStruct* get_city_role_data () const;
+
+    u16 get_city_role_count () const;
+
     const UnitTypeStaticDataStruct* get_unit_type_data () const;
 
     u16 get_unit_type_count () const;
@@ -264,6 +270,8 @@ public:
 
     const DataParserBase& get_unit_role_name_parser () const;
 
+    const DataParserBase& get_city_role_name_parser () const;
+
     const DataParserBase& get_unit_type_name_parser () const;
 
     const DataParserBase& get_unit_domain_name_parser () const;
@@ -338,6 +346,7 @@ private:
     StringManager m_tech_items;
     StringManager m_unit_action_items;
     StringManager m_unit_role_items;
+    StringManager m_city_role_items;
     StringManager m_unit_type_items;
     StringManager m_unit_domain_items;
     StringManager m_unit_level_items;
@@ -373,6 +382,7 @@ private:
     DataParserBase* m_tech_name_parser;
     DataParserBase* m_unit_action_name_parser;
     DataParserBase* m_unit_role_name_parser;
+    DataParserBase* m_city_role_name_parser;
     DataParserBase* m_unit_type_name_parser;
     DataParserBase* m_unit_domain_name_parser;
     DataParserBase* m_unit_level_name_parser;
@@ -414,6 +424,7 @@ private:
     TechStaticDataStruct* m_tech_data;
     UnitActionStaticDataStruct* m_unit_action_data;
     UnitRoleStaticDataStruct* m_unit_role_data;
+    CityRoleStaticDataStruct* m_city_role_data;
     UnitTypeStaticDataStruct* m_unit_type_data;
     UnitDomainStaticDataStruct* m_unit_domain_data;
     UnitLevelStaticDataStruct* m_unit_level_data;

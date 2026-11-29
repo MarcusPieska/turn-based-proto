@@ -37,6 +37,7 @@ g++ $INC -c ../static_state/tech_age_static_data.cpp -o tech_age_static_data.o
 g++ $INC -c ../static_state/tech_static_data.cpp -o tech_static_data.o
 g++ $INC -c ../static_state/unit_action_static_data.cpp -o unit_action_static_data.o
 g++ $INC -c ../static_state/unit_role_static_data.cpp -o unit_role_static_data.o
+g++ $INC -c ../static_state/city_role_static_data.cpp -o city_role_static_data.o
 g++ $INC -c ../static_state/unit_type_static_data.cpp -o unit_type_static_data.o
 g++ $INC -c ../static_state/unit_domain_static_data.cpp -o unit_domain_static_data.o
 g++ $INC -c ../static_state/unit_level_static_data.cpp -o unit_level_static_data.o
@@ -82,6 +83,7 @@ g++ -o civic_parser_tester \
     tech_static_data.o \
     unit_action_static_data.o \
     unit_role_static_data.o \
+    city_role_static_data.o \
     unit_type_static_data.o \
     unit_domain_static_data.o \
     unit_level_static_data.o \
@@ -127,6 +129,7 @@ rm \
     tech_static_data.o \
     unit_action_static_data.o \
     unit_role_static_data.o \
+    city_role_static_data.o \
     unit_type_static_data.o \
     unit_domain_static_data.o \
     unit_level_static_data.o \

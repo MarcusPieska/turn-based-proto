@@ -56,7 +56,8 @@ u16 JobTarget_PreferenceOnly::fill_from_remain (
     u16 trait_idx,
     DynJobYieldRegister& yld,
     const DynJobSlotRegister& slots,
-    const EffectCtx& ctx) {
+    const EffectCtx& ctx,
+    bool lucky) {
     if (!CityJobTraitOrderings::ready() || yld.remain() == nullptr || yld.taken() == nullptr || yld.rows() == nullptr) {
         return 0;
     }
@@ -73,7 +74,7 @@ u16 JobTarget_PreferenceOnly::fill_from_remain (
     const u16 begin_n = yld.pack().m_n;
     u16 left = static_cast<u16>(pop_limit - begin_n);
     for (u16 s = 0; s < ord_n && left > 0; ++s) {
-        const u16 job_id = CityJobTraitOrderings::at(trait_idx, s);
+        const u16 job_id = CityJobTraitOrderings::at(trait_idx, s, lucky);
         if (job_id >= job_n) {
             continue;
         }
@@ -98,9 +99,10 @@ DynJobYieldPack JobTarget_PreferenceOnly::fill (
     u16 trait_idx,
     DynJobYieldRegister& yld,
     const DynJobSlotRegister& slots,
-    const EffectCtx& ctx) {
+    const EffectCtx& ctx,
+    bool lucky) {
     yld.reset_remain();
-    fill_from_remain(pop_limit, trait_idx, yld, slots, ctx);
+    fill_from_remain(pop_limit, trait_idx, yld, slots, ctx, lucky);
     const DynJobYieldPack& p = yld.pack();
     log_pack(p);
     ASSERT_CITY_JOB_ARE_COVERED::ASSERT(p.m_n <= pop_limit);

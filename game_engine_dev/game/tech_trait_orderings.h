@@ -18,8 +18,8 @@ class TraitAffinityMap;
 //================================================================================================================================
 //
 //  Per-CivTrait preferred tech index sequences for research picks. begin ranks the full tech catalog
-//  from TechTraitAttribution::score_tree (higher score first). pick returns the first available tech
-//  in that trait's order (U16_KEY_NULL if none).
+//  twice from TechTraitAttribution::score_tree (normal and lucky-augmented). pick/at select via the
+//  lucky flag (U16_KEY_NULL if none).
 //
 //================================================================================================================================
 
@@ -31,12 +31,13 @@ public:
     static void clear ();
     static bool ready ();
     static u16 tech_n ();
-    static u16 at (u16 trait_idx, u16 slot);
-    static u16 pick (const BitArrayCL& available, u16 trait_idx);
+    static u16 at (u16 trait_idx, u16 slot, bool lucky = false);
+    static u16 pick (const BitArrayCL& available, u16 trait_idx, bool lucky = false);
 
 private:
-    static u16* m_orders; // k_n rows of tech_n indices
-    static u16 m_n; // Tech catalog size
+    static u16* m_orders;
+    static u16* m_lucky_orders;
+    static u16 m_n;
 };
 
 #endif // TECH_TRAIT_ORDERINGS_H

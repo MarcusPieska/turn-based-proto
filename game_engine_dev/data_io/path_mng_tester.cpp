@@ -100,6 +100,7 @@ void note_all_paths_exist (const PathMng& paths, cstr tag) {
         { char _buf[96]; std::snprintf(_buf, sizeof(_buf), "%s techs exists", tag); note_result(does_file_exist(paths.get_path_to_techs()), _buf); }
         { char _buf[96]; std::snprintf(_buf, sizeof(_buf), "%s unit_actions exists", tag); note_result(does_file_exist(paths.get_path_to_unit_actions()), _buf); }
         { char _buf[96]; std::snprintf(_buf, sizeof(_buf), "%s unit_roles exists", tag); note_result(does_file_exist(paths.get_path_to_unit_roles()), _buf); }
+        { char _buf[96]; std::snprintf(_buf, sizeof(_buf), "%s city_roles exists", tag); note_result(does_file_exist(paths.get_path_to_city_roles()), _buf); }
         { char _buf[96]; std::snprintf(_buf, sizeof(_buf), "%s unit_types exists", tag); note_result(does_file_exist(paths.get_path_to_unit_types()), _buf); }
         { char _buf[96]; std::snprintf(_buf, sizeof(_buf), "%s unit_domains exists", tag); note_result(does_file_exist(paths.get_path_to_unit_domains()), _buf); }
         { char _buf[96]; std::snprintf(_buf, sizeof(_buf), "%s unit_levels exists", tag); note_result(does_file_exist(paths.get_path_to_unit_levels()), _buf); }

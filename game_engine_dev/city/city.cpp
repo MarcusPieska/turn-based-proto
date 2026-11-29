@@ -44,7 +44,7 @@
 #include "city_sanitation_booster_register.h"
 #include "civ_sanitation_booster_register.h"
 #include "dyn_booster_register.h"
-#include "city_border.h"
+#include "flood_border_claim.h"
 #include "city_tracer.h"
 #include "job_count_array.h"
 #include "log_dbg.h"
@@ -128,7 +128,7 @@ static AssessorCtx make_city_ctx (const City& city, u16 city_idx, BitArrayCL* te
     ctx.m_building_bank = s_bld_bank;
     ctx.m_toggle_city_bank = s_flag_bank;
     ctx.m_civ_trait = s_civ_trait_scratch;
-    ctx.m_map = CityBorder::map();
+    ctx.m_map = FloodBorderClaim::map();
     ctx.m_x = city.get_x();
     ctx.m_y = city.get_y();
     return ctx;
@@ -238,7 +238,7 @@ static UnitAddStruct* find_city_def_unit (City& city) {
     if (s_units == nullptr) {
         return nullptr;
     }
-    GameArraySimple* map = CityBorder::map();
+    GameArraySimple* map = FloodBorderClaim::map();
     if (map == nullptr) {
         return nullptr;
     }
@@ -296,7 +296,7 @@ static UnitAddStruct* find_tile_unit_flagged (City& city, bool want_extending, u
     if (s_units == nullptr) {
         return nullptr;
     }
-    GameArraySimple* map = CityBorder::map();
+    GameArraySimple* map = FloodBorderClaim::map();
     if (map == nullptr) {
         return nullptr;
     }
@@ -776,7 +776,7 @@ u16 City::add_training (u16 city_idx, u16 amount) {
     if (max_lv == 0u) {
         return amount;
     }
-    GameArraySimple* map = CityBorder::map();
+    GameArraySimple* map = FloodBorderClaim::map();
     GAME_EXPECT_RET(map != nullptr, amount, "City add_training map");
     const u8 hi = static_cast<u8>(max_lv);
     u16 hd = map->get_unit_hd(m_x, m_y);
@@ -822,8 +822,8 @@ void City::add_culture (u16 city_idx, u16 amount) {
     LOG_CITY_CULT((boosted));
     
     // Check if the city will expand its borders with the new culture amount
-    if (CityBorder::will_expand(m_culture, new_culture)) {
-        CityBorder::claim_expand(m_x, m_y, m_culture, new_culture, static_cast<u8>(m_owner));
+    if (FloodBorderClaim::will_expand(m_culture, new_culture)) {
+        FloodBorderClaim::claim_expand(m_x, m_y, m_culture, new_culture, static_cast<u8>(m_owner));
     }
     m_culture = new_culture;
 }
@@ -1069,6 +1069,14 @@ void City::set_barraged (u8 v) {
     m_misc.m_barraged = (v != 0u) ? 1u : 0u;
 }
 
+bool City::needs_small_wonders () const {
+    return m_misc.m_needs_small_wonders != 0u;
+}
+
+void City::set_needs_small_wonders (bool v) {
+    m_misc.m_needs_small_wonders = v ? 1u : 0u;
+}
+
 void City::restore_defense () {
     if (m_misc.m_barraged != 0u) {
         m_misc.m_barraged = 0u;
@@ -1152,6 +1160,20 @@ bool City::finish_if_ready (u16 city_idx) {
             m_build_cost = 0;
             m_misc.m_target_unit_size = 0;
             m_misc.m_unit_is_being_extended = 0;
+            if (s_player_states != nullptr && m_owner < s_player_n) {
+                PlayerState& ps = s_player_states[m_owner];
+                bool need = false;
+                if (ps.m_small_wonder_plan != nullptr) {
+                    const u16 sn = (s_statics != nullptr) ? s_statics->small_wonder().get_item_count() : 0u;
+                    for (u16 i = 0; i < sn; ++i) {
+                        if (ps.m_small_wonder_plan[i] == city_idx && built[i] == U16_KEY_NULL) {
+                            need = true;
+                            break;
+                        }
+                    }
+                }
+                set_needs_small_wonders(need);
+            }
             return true;
         }
         case BUILD_TYPE_UNIT: {

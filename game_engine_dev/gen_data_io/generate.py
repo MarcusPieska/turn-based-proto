@@ -33,6 +33,7 @@ PARSER_SPECS.append(("tech_age", "TechAge", "era,1,TechEra"))
 PARSER_SPECS.append(("tech", "Tech", "cost,1,u32:tier,2,TechAge:reqs,3,ItemReqsStruct:effects,4,ItemEffectsStructOpt"))
 PARSER_SPECS.append(("unit_action", "UnitAction", ""))
 PARSER_SPECS.append(("unit_role", "UnitRole", "mods,1,CombatModList"))
+PARSER_SPECS.append(("city_role", "CityRole", "count,1,u16:boosters,2,BoosterTypeList"))
 PARSER_SPECS.append(("unit_type", "UnitType", ""))
 PARSER_SPECS.append(("unit_domain", "UnitDomain", ""))
 PARSER_SPECS.append(("unit_level", "UnitLevel", "up_prob,1,u16:mvt_boost,2,u16:dmg_pts,3,u16"))
@@ -53,7 +54,7 @@ def derive_req_type(prefix):
     if prefix == "toggle_city":
         return "ITEM_REQ_TYPE_FLAG"
     req_type = "ITEM_REQ_TYPE_" + prefix.upper()
-    if req_type in ("ITEM_REQ_TYPE_BUILDING", "ITEM_REQ_TYPE_CIV", "ITEM_REQ_TYPE_CIV_TRAIT", "ITEM_REQ_TYPE_RESOURCE", "ITEM_REQ_TYPE_TECH"):
+    if req_type in ("ITEM_REQ_TYPE_BUILDING", "ITEM_REQ_TYPE_CIV", "ITEM_REQ_TYPE_CIV_TRAIT", "ITEM_REQ_TYPE_RESOURCE", "ITEM_REQ_TYPE_TECH", "ITEM_REQ_TYPE_SMALL_WONDER", "ITEM_REQ_TYPE_WONDER"):
         return req_type
     return None
 
@@ -125,6 +126,8 @@ def get_function_name_from_output_type(output_type):
         return "parse_res_placement"
     elif output_type == "CombatModList":
         return "parse_combat_mods"
+    elif output_type == "BoosterTypeList":
+        return "parse_booster_type_list"
     else:
         return None
         
@@ -139,6 +142,9 @@ def derive_parsing_lines(parsing_instructions):
             continue
         if data_type == "CombatModList":
             parsing_lines.append("parsed_data[i].%s = parse_combat_mods(line_items, %d);" % (member, int(idx)))
+            continue
+        if data_type == "BoosterTypeList":
+            parsing_lines.append("parsed_data[i].%s = parse_booster_type_list(line_items, %d);" % (member, int(idx)))
             continue
         if data_type == "ResDistIdx":
             parsing_lines.append("parsed_data[i].res_dist_idx = m_name_to_idx_cbs.res_dist_name_to_idx(get_names().get_string_content(i));")
@@ -174,6 +180,8 @@ def derive_member_print_lines(parsing_instructions):
             lines.append('pr_plc(item.has_plc, item.plc);')
         elif data_type == "CombatModList":
             lines.append('pr_mods(item.%s);' % mem)
+        elif data_type == "BoosterTypeList":
+            lines.append('pr_boosters(item.%s);' % mem)
     return lines
 
 def derive_extra_includes(parsing_instructions):
@@ -181,6 +189,8 @@ def derive_extra_includes(parsing_instructions):
         return '#include "res_placement.h"'
     if parsing_instructions and "CombatModList" in parsing_instructions:
         return '#include "combat_mod.h"'
+    if parsing_instructions and "BoosterTypeList" in parsing_instructions:
+        return '#include "booster_type_list.h"\n#include "item_effect_helpers.h"'
     return ""
 
 def derive_extra_pr_decl(parsing_instructions):
@@ -188,6 +198,8 @@ def derive_extra_pr_decl(parsing_instructions):
         return "void pr_plc (u8 has_plc, const ResPlacement& plc);"
     if parsing_instructions and "CombatModList" in parsing_instructions:
         return "void pr_mods (const CombatModList& mods);"
+    if parsing_instructions and "BoosterTypeList" in parsing_instructions:
+        return "void pr_boosters (const BoosterTypeList& boosters);"
     return ""
 
 def derive_extra_pr_impl(class_name, parsing_instructions):
@@ -222,6 +234,16 @@ def derive_extra_pr_impl(class_name, parsing_instructions):
             "        } else {\n"
             "            fprintf(out(), \"    [%%u] <unknown> (%%u) pct=%%d\\n\", i, role, (int)mods.m_mods[i].m_pct);\n"
             "        }\n"
+            "    }\n"
+            "}" % class_name
+        )
+    if parsing_instructions and "BoosterTypeList" in parsing_instructions:
+        return (
+            "void %sParserTester::pr_boosters (const BoosterTypeList& boosters) {\n"
+            "    fprintf(out(), \"  boosters (%%u):\\n\", boosters.m_n);\n"
+            "    for (u32 i = 0; i < boosters.m_n; ++i) {\n"
+            "        fprintf(out(), \"    [%%u] %%s\\n\", i,\n"
+            "            ItemEffectHelper::booster_type_enum_to_str(boosters.m_types[i]));\n"
             "    }\n"
             "}" % class_name
         )

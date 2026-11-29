@@ -80,10 +80,10 @@ bool effect_src_active (const EffectMapStruct& row, const EffectCtx& ctx) {
     if (row.prereq_type == ITEM_REQ_TYPE_TECH) {
         return chk_tech(ctx, ix);
     }
-    if (row.prereq_type == static_cast<u16>(ITEM_REQ_TYPE_BUILDING + 1)) {
+    if (row.prereq_type == ITEM_REQ_TYPE_SMALL_WONDER) {
         return chk_small_wonder(ctx, ix);
     }
-    if (row.prereq_type == static_cast<u16>(ITEM_REQ_TYPE_BUILDING + 2)) {
+    if (row.prereq_type == ITEM_REQ_TYPE_WONDER) {
         return chk_wonder(ctx, ix);
     }
     return false;

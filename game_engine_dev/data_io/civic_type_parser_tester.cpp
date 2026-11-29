@@ -45,6 +45,7 @@ CivicTypeParserTester::CivicTypeParserTester () :
     m_tech_sd(NULL),
     m_unit_action_sd(NULL),
     m_unit_role_sd(NULL),
+    m_city_role_sd(NULL),
     m_unit_type_sd(NULL),
     m_unit_domain_sd(NULL),
     m_unit_level_sd(NULL),
@@ -78,6 +79,7 @@ CivicTypeParserTester::CivicTypeParserTester () :
     m_tech_psr(NULL),
     m_unit_action_psr(NULL),
     m_unit_role_psr(NULL),
+    m_city_role_psr(NULL),
     m_unit_type_psr(NULL),
     m_unit_domain_psr(NULL),
     m_unit_level_psr(NULL),
@@ -201,6 +203,12 @@ void CivicTypeParserTester::set_unit_action_sd (const UnitActionStaticData* sd) 
 void CivicTypeParserTester::set_unit_role_sd (const UnitRoleStaticData* sd) {
 
     m_unit_role_sd = sd;
+
+}
+
+void CivicTypeParserTester::set_city_role_sd (const CityRoleStaticData* sd) {
+
+    m_city_role_sd = sd;
 
 }
 
@@ -454,6 +462,13 @@ u16 CivicTypeParserTester::st_unit_role_n2i (cstr name) {
     return s_inst->m_unit_role_psr->name_to_idx(name);
 }
 
+u16 CivicTypeParserTester::st_city_role_n2i (cstr name) {
+    if (s_inst == NULL || s_inst->m_city_role_psr == NULL) {
+        return U16_KEY_NULL;
+    }
+    return s_inst->m_city_role_psr->name_to_idx(name);
+}
+
 u16 CivicTypeParserTester::st_unit_type_n2i (cstr name) {
     if (s_inst == NULL || s_inst->m_unit_type_psr == NULL) {
         return U16_KEY_NULL;
@@ -613,11 +628,23 @@ void CivicTypeParserTester::pr_reqs (cstr label, const ItemReqsStruct& reqs) {
             } else if (m_resource_psr != NULL) {
                 fprintf(out(), "    [%u] type=%u %s (%u)", j, type, m_resource_psr->idx_to_name(idx), idx);
             }
+        } else if (type == ITEM_REQ_TYPE_SMALL_WONDER) {
+            if (m_small_wonder_sd != NULL && idx < m_small_wonder_sd->get_item_count()) {
+                fprintf(out(), "    [%u] type=%u %s (%u)", j, type, m_small_wonder_sd->get_name(SmallWonderStaticDataKey::from_raw(idx)), idx);
+            } else if (m_small_wonder_psr != NULL) {
+                fprintf(out(), "    [%u] type=%u %s (%u)", j, type, m_small_wonder_psr->idx_to_name(idx), idx);
+            }
         } else if (type == ITEM_REQ_TYPE_TECH) {
             if (m_tech_sd != NULL && idx < m_tech_sd->get_item_count()) {
                 fprintf(out(), "    [%u] type=%u %s (%u)", j, type, m_tech_sd->get_name(TechStaticDataKey::from_raw(idx)), idx);
             } else if (m_tech_psr != NULL) {
                 fprintf(out(), "    [%u] type=%u %s (%u)", j, type, m_tech_psr->idx_to_name(idx), idx);
+            }
+        } else if (type == ITEM_REQ_TYPE_WONDER) {
+            if (m_wonder_sd != NULL && idx < m_wonder_sd->get_item_count()) {
+                fprintf(out(), "    [%u] type=%u %s (%u)", j, type, m_wonder_sd->get_name(WonderStaticDataKey::from_raw(idx)), idx);
+            } else if (m_wonder_psr != NULL) {
+                fprintf(out(), "    [%u] type=%u %s (%u)", j, type, m_wonder_psr->idx_to_name(idx), idx);
             }
         } else if (type == ITEM_REQ_TYPE_TILE) {
             static const char* k_tile_kinds[] = { "", "terrain", "climate", "overlay", "attribute" };
@@ -928,6 +955,7 @@ int CivicTypeParserTester::run () {
     cbs.tech_name_to_idx = st_tech_n2i;
     cbs.unit_action_name_to_idx = st_unit_action_n2i;
     cbs.unit_role_name_to_idx = st_unit_role_n2i;
+    cbs.city_role_name_to_idx = st_city_role_n2i;
     cbs.unit_type_name_to_idx = st_unit_type_n2i;
     cbs.unit_domain_name_to_idx = st_unit_domain_n2i;
     cbs.unit_level_name_to_idx = st_unit_level_n2i;
@@ -964,6 +992,7 @@ int CivicTypeParserTester::run () {
     StringManager tech_items;
     StringManager unit_action_items;
     StringManager unit_role_items;
+    StringManager city_role_items;
     StringManager unit_type_items;
     StringManager unit_domain_items;
     StringManager unit_level_items;
@@ -1000,6 +1029,7 @@ int CivicTypeParserTester::run () {
     ld_sm(tech_items, paths.get_path_to_techs());
     ld_sm(unit_action_items, paths.get_path_to_unit_actions());
     ld_sm(unit_role_items, paths.get_path_to_unit_roles());
+    ld_sm(city_role_items, paths.get_path_to_city_roles());
     ld_sm(unit_type_items, paths.get_path_to_unit_types());
     ld_sm(unit_domain_items, paths.get_path_to_unit_domains());
     ld_sm(unit_level_items, paths.get_path_to_unit_levels());
@@ -1039,6 +1069,7 @@ int CivicTypeParserTester::run () {
     DataParserBase tech_parser(tech_items, cbs);
     DataParserBase unit_action_parser(unit_action_items, cbs);
     DataParserBase unit_role_parser(unit_role_items, cbs);
+    DataParserBase city_role_parser(city_role_items, cbs);
     DataParserBase unit_type_parser(unit_type_items, cbs);
     DataParserBase unit_domain_parser(unit_domain_items, cbs);
     DataParserBase unit_level_parser(unit_level_items, cbs);
@@ -1073,6 +1104,7 @@ int CivicTypeParserTester::run () {
     m_tech_psr = &tech_parser;
     m_unit_action_psr = &unit_action_parser;
     m_unit_role_psr = &unit_role_parser;
+    m_city_role_psr = &city_role_parser;
     m_unit_type_psr = &unit_type_parser;
     m_unit_domain_psr = &unit_domain_parser;
     m_unit_level_psr = &unit_level_parser;

@@ -78,8 +78,9 @@ g++ $CXXFLAGS $INC -c ../../game/mvt_pts_boost_mng.cpp -o mvt_pts_boost_mng.o
 g++ $CXXFLAGS $INC -c ../../ai_proc/general_move_boost.cpp -o general_move_boost.o
 g++ $CXXFLAGS $INC -c ../../city/job_count_array.cpp -o job_count_array.o
 g++ $CXXFLAGS $INC -c ../../city/job_assigner.cpp -o job_assigner.o
-g++ $CXXFLAGS $INC -c ../../game/city_job_trait_attribution.cpp -o city_job_trait_attribution.o
 g++ $CXXFLAGS $INC -c ../../game/civ_trait_affinity.cpp -o civ_trait_affinity.o
+g++ $CXXFLAGS $INC -c ../../game/trait_aff_score.cpp -o trait_aff_score.o
+g++ $CXXFLAGS $INC -c ../../game/city_job_trait_attribution.cpp -o city_job_trait_attribution.o
 g++ $CXXFLAGS $INC -c ../../game/city_job_trait_orderings.cpp -o city_job_trait_orderings.o
 g++ $CXXFLAGS $INC -c job_assigner_tester.cpp -o job_assigner_tester.o
 
@@ -134,8 +135,9 @@ g++ $CXXFLAGS -o job_assigner_tester \
     general_move_boost.o \
     job_count_array.o \
     job_assigner.o \
-    city_job_trait_attribution.o \
     civ_trait_affinity.o \
+    trait_aff_score.o \
+    city_job_trait_attribution.o \
     city_job_trait_orderings.o \
     job_assigner_tester.o \
     -ldl \
@@ -163,4 +165,4 @@ rm -f item_effect_helpers.o runtime_static_loader.o bit_array.o map_bit_overlay.
     effect_ctx.o effect_enabler.o booster_effect_register.o \
     $RM_REGS \
     worker_helper.o unit_roster_mng.o mvt_pts_boost_mng.o general_move_boost.o \
-    job_count_array.o job_assigner.o city_job_trait_attribution.o civ_trait_affinity.o city_job_trait_orderings.o job_assigner_tester.o
+    job_count_array.o job_assigner.o civ_trait_affinity.o trait_aff_score.o city_job_trait_attribution.o city_job_trait_orderings.o job_assigner_tester.o

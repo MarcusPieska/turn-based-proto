@@ -31,6 +31,7 @@ def get_entries ():
         "tech",
         "unit_action",
         "unit_role",
+        "city_role",
         "unit_type",
         "unit_domain",
         "unit_level",

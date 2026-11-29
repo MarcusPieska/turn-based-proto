@@ -30,6 +30,8 @@ void ParserTestManager::set_plvl (int lvl) {
     m_city_job.set_plvl(lvl);
     m_civ.set_plvl(lvl);
     m_civ_trait.set_plvl(lvl);
+    m_civic_type.set_plvl(lvl);
+    m_civic.set_plvl(lvl);
     m_resource.set_plvl(lvl);
     m_res_dist.set_plvl(lvl);
     m_res_type.set_plvl(lvl);
@@ -39,6 +41,7 @@ void ParserTestManager::set_plvl (int lvl) {
     m_tech.set_plvl(lvl);
     m_unit_action.set_plvl(lvl);
     m_unit_role.set_plvl(lvl);
+    m_city_role.set_plvl(lvl);
     m_unit_type.set_plvl(lvl);
     m_unit_domain.set_plvl(lvl);
     m_unit_level.set_plvl(lvl);
@@ -64,6 +67,8 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_building.set_city_job_sd(&statics.city_job());
     m_building.set_civ_sd(&statics.civ());
     m_building.set_civ_trait_sd(&statics.civ_trait());
+    m_building.set_civic_type_sd(&statics.civic_type());
+    m_building.set_civic_sd(&statics.civic());
     m_building.set_resource_sd(&statics.resource());
     m_building.set_res_dist_sd(&statics.res_dist());
     m_building.set_res_type_sd(&statics.res_type());
@@ -73,6 +78,7 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_building.set_tech_sd(&statics.tech());
     m_building.set_unit_action_sd(&statics.unit_action());
     m_building.set_unit_role_sd(&statics.unit_role());
+    m_building.set_city_role_sd(&statics.city_role());
     m_building.set_unit_type_sd(&statics.unit_type());
     m_building.set_unit_domain_sd(&statics.unit_domain());
     m_building.set_unit_level_sd(&statics.unit_level());
@@ -95,6 +101,8 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_toggle_city.set_city_job_sd(&statics.city_job());
     m_toggle_city.set_civ_sd(&statics.civ());
     m_toggle_city.set_civ_trait_sd(&statics.civ_trait());
+    m_toggle_city.set_civic_type_sd(&statics.civic_type());
+    m_toggle_city.set_civic_sd(&statics.civic());
     m_toggle_city.set_resource_sd(&statics.resource());
     m_toggle_city.set_res_dist_sd(&statics.res_dist());
     m_toggle_city.set_res_type_sd(&statics.res_type());
@@ -104,6 +112,7 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_toggle_city.set_tech_sd(&statics.tech());
     m_toggle_city.set_unit_action_sd(&statics.unit_action());
     m_toggle_city.set_unit_role_sd(&statics.unit_role());
+    m_toggle_city.set_city_role_sd(&statics.city_role());
     m_toggle_city.set_unit_type_sd(&statics.unit_type());
     m_toggle_city.set_unit_domain_sd(&statics.unit_domain());
     m_toggle_city.set_unit_level_sd(&statics.unit_level());
@@ -126,6 +135,8 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_toggle_civ.set_city_job_sd(&statics.city_job());
     m_toggle_civ.set_civ_sd(&statics.civ());
     m_toggle_civ.set_civ_trait_sd(&statics.civ_trait());
+    m_toggle_civ.set_civic_type_sd(&statics.civic_type());
+    m_toggle_civ.set_civic_sd(&statics.civic());
     m_toggle_civ.set_resource_sd(&statics.resource());
     m_toggle_civ.set_res_dist_sd(&statics.res_dist());
     m_toggle_civ.set_res_type_sd(&statics.res_type());
@@ -135,6 +146,7 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_toggle_civ.set_tech_sd(&statics.tech());
     m_toggle_civ.set_unit_action_sd(&statics.unit_action());
     m_toggle_civ.set_unit_role_sd(&statics.unit_role());
+    m_toggle_civ.set_city_role_sd(&statics.city_role());
     m_toggle_civ.set_unit_type_sd(&statics.unit_type());
     m_toggle_civ.set_unit_domain_sd(&statics.unit_domain());
     m_toggle_civ.set_unit_level_sd(&statics.unit_level());
@@ -157,6 +169,8 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_toggle_global.set_city_job_sd(&statics.city_job());
     m_toggle_global.set_civ_sd(&statics.civ());
     m_toggle_global.set_civ_trait_sd(&statics.civ_trait());
+    m_toggle_global.set_civic_type_sd(&statics.civic_type());
+    m_toggle_global.set_civic_sd(&statics.civic());
     m_toggle_global.set_resource_sd(&statics.resource());
     m_toggle_global.set_res_dist_sd(&statics.res_dist());
     m_toggle_global.set_res_type_sd(&statics.res_type());
@@ -166,6 +180,7 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_toggle_global.set_tech_sd(&statics.tech());
     m_toggle_global.set_unit_action_sd(&statics.unit_action());
     m_toggle_global.set_unit_role_sd(&statics.unit_role());
+    m_toggle_global.set_city_role_sd(&statics.city_role());
     m_toggle_global.set_unit_type_sd(&statics.unit_type());
     m_toggle_global.set_unit_domain_sd(&statics.unit_domain());
     m_toggle_global.set_unit_level_sd(&statics.unit_level());
@@ -188,6 +203,8 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_city_job.set_city_job_sd(&statics.city_job());
     m_city_job.set_civ_sd(&statics.civ());
     m_city_job.set_civ_trait_sd(&statics.civ_trait());
+    m_city_job.set_civic_type_sd(&statics.civic_type());
+    m_city_job.set_civic_sd(&statics.civic());
     m_city_job.set_resource_sd(&statics.resource());
     m_city_job.set_res_dist_sd(&statics.res_dist());
     m_city_job.set_res_type_sd(&statics.res_type());
@@ -197,6 +214,7 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_city_job.set_tech_sd(&statics.tech());
     m_city_job.set_unit_action_sd(&statics.unit_action());
     m_city_job.set_unit_role_sd(&statics.unit_role());
+    m_city_job.set_city_role_sd(&statics.city_role());
     m_city_job.set_unit_type_sd(&statics.unit_type());
     m_city_job.set_unit_domain_sd(&statics.unit_domain());
     m_city_job.set_unit_level_sd(&statics.unit_level());
@@ -219,6 +237,8 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_civ.set_city_job_sd(&statics.city_job());
     m_civ.set_civ_sd(&statics.civ());
     m_civ.set_civ_trait_sd(&statics.civ_trait());
+    m_civ.set_civic_type_sd(&statics.civic_type());
+    m_civ.set_civic_sd(&statics.civic());
     m_civ.set_resource_sd(&statics.resource());
     m_civ.set_res_dist_sd(&statics.res_dist());
     m_civ.set_res_type_sd(&statics.res_type());
@@ -228,6 +248,7 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_civ.set_tech_sd(&statics.tech());
     m_civ.set_unit_action_sd(&statics.unit_action());
     m_civ.set_unit_role_sd(&statics.unit_role());
+    m_civ.set_city_role_sd(&statics.city_role());
     m_civ.set_unit_type_sd(&statics.unit_type());
     m_civ.set_unit_domain_sd(&statics.unit_domain());
     m_civ.set_unit_level_sd(&statics.unit_level());
@@ -250,6 +271,8 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_civ_trait.set_city_job_sd(&statics.city_job());
     m_civ_trait.set_civ_sd(&statics.civ());
     m_civ_trait.set_civ_trait_sd(&statics.civ_trait());
+    m_civ_trait.set_civic_type_sd(&statics.civic_type());
+    m_civ_trait.set_civic_sd(&statics.civic());
     m_civ_trait.set_resource_sd(&statics.resource());
     m_civ_trait.set_res_dist_sd(&statics.res_dist());
     m_civ_trait.set_res_type_sd(&statics.res_type());
@@ -259,6 +282,7 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_civ_trait.set_tech_sd(&statics.tech());
     m_civ_trait.set_unit_action_sd(&statics.unit_action());
     m_civ_trait.set_unit_role_sd(&statics.unit_role());
+    m_civ_trait.set_city_role_sd(&statics.city_role());
     m_civ_trait.set_unit_type_sd(&statics.unit_type());
     m_civ_trait.set_unit_domain_sd(&statics.unit_domain());
     m_civ_trait.set_unit_level_sd(&statics.unit_level());
@@ -274,6 +298,74 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_civ_trait.set_worker_job_imp_sd(&statics.worker_job_imp());
     m_civ_trait.set_tile_yield_type_sd(&statics.tile_yield_type());
     m_civ_trait.set_improvement_yield_sd(&statics.improvement_yield());
+    m_civic_type.set_building_sd(&statics.building());
+    m_civic_type.set_toggle_city_sd(&statics.toggle_city());
+    m_civic_type.set_toggle_civ_sd(&statics.toggle_civ());
+    m_civic_type.set_toggle_global_sd(&statics.toggle_global());
+    m_civic_type.set_city_job_sd(&statics.city_job());
+    m_civic_type.set_civ_sd(&statics.civ());
+    m_civic_type.set_civ_trait_sd(&statics.civ_trait());
+    m_civic_type.set_civic_type_sd(&statics.civic_type());
+    m_civic_type.set_civic_sd(&statics.civic());
+    m_civic_type.set_resource_sd(&statics.resource());
+    m_civic_type.set_res_dist_sd(&statics.res_dist());
+    m_civic_type.set_res_type_sd(&statics.res_type());
+    m_civic_type.set_small_wonder_sd(&statics.small_wonder());
+    m_civic_type.set_tech_era_sd(&statics.tech_era());
+    m_civic_type.set_tech_age_sd(&statics.tech_age());
+    m_civic_type.set_tech_sd(&statics.tech());
+    m_civic_type.set_unit_action_sd(&statics.unit_action());
+    m_civic_type.set_unit_role_sd(&statics.unit_role());
+    m_civic_type.set_city_role_sd(&statics.city_role());
+    m_civic_type.set_unit_type_sd(&statics.unit_type());
+    m_civic_type.set_unit_domain_sd(&statics.unit_domain());
+    m_civic_type.set_unit_level_sd(&statics.unit_level());
+    m_civic_type.set_unit_sd(&statics.unit());
+    m_civic_type.set_wonder_sd(&statics.wonder());
+    m_civic_type.set_map_overlay_sd(&statics.map_overlay());
+    m_civic_type.set_map_attribute_sd(&statics.map_attribute());
+    m_civic_type.set_map_terrain_sd(&statics.map_terrain());
+    m_civic_type.set_map_climate_sd(&statics.map_climate());
+    m_civic_type.set_worker_job_target_sd(&statics.worker_job_target());
+    m_civic_type.set_worker_job_type_sd(&statics.worker_job_type());
+    m_civic_type.set_worker_job_sd(&statics.worker_job());
+    m_civic_type.set_worker_job_imp_sd(&statics.worker_job_imp());
+    m_civic_type.set_tile_yield_type_sd(&statics.tile_yield_type());
+    m_civic_type.set_improvement_yield_sd(&statics.improvement_yield());
+    m_civic.set_building_sd(&statics.building());
+    m_civic.set_toggle_city_sd(&statics.toggle_city());
+    m_civic.set_toggle_civ_sd(&statics.toggle_civ());
+    m_civic.set_toggle_global_sd(&statics.toggle_global());
+    m_civic.set_city_job_sd(&statics.city_job());
+    m_civic.set_civ_sd(&statics.civ());
+    m_civic.set_civ_trait_sd(&statics.civ_trait());
+    m_civic.set_civic_type_sd(&statics.civic_type());
+    m_civic.set_civic_sd(&statics.civic());
+    m_civic.set_resource_sd(&statics.resource());
+    m_civic.set_res_dist_sd(&statics.res_dist());
+    m_civic.set_res_type_sd(&statics.res_type());
+    m_civic.set_small_wonder_sd(&statics.small_wonder());
+    m_civic.set_tech_era_sd(&statics.tech_era());
+    m_civic.set_tech_age_sd(&statics.tech_age());
+    m_civic.set_tech_sd(&statics.tech());
+    m_civic.set_unit_action_sd(&statics.unit_action());
+    m_civic.set_unit_role_sd(&statics.unit_role());
+    m_civic.set_city_role_sd(&statics.city_role());
+    m_civic.set_unit_type_sd(&statics.unit_type());
+    m_civic.set_unit_domain_sd(&statics.unit_domain());
+    m_civic.set_unit_level_sd(&statics.unit_level());
+    m_civic.set_unit_sd(&statics.unit());
+    m_civic.set_wonder_sd(&statics.wonder());
+    m_civic.set_map_overlay_sd(&statics.map_overlay());
+    m_civic.set_map_attribute_sd(&statics.map_attribute());
+    m_civic.set_map_terrain_sd(&statics.map_terrain());
+    m_civic.set_map_climate_sd(&statics.map_climate());
+    m_civic.set_worker_job_target_sd(&statics.worker_job_target());
+    m_civic.set_worker_job_type_sd(&statics.worker_job_type());
+    m_civic.set_worker_job_sd(&statics.worker_job());
+    m_civic.set_worker_job_imp_sd(&statics.worker_job_imp());
+    m_civic.set_tile_yield_type_sd(&statics.tile_yield_type());
+    m_civic.set_improvement_yield_sd(&statics.improvement_yield());
     m_resource.set_building_sd(&statics.building());
     m_resource.set_toggle_city_sd(&statics.toggle_city());
     m_resource.set_toggle_civ_sd(&statics.toggle_civ());
@@ -281,6 +373,8 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_resource.set_city_job_sd(&statics.city_job());
     m_resource.set_civ_sd(&statics.civ());
     m_resource.set_civ_trait_sd(&statics.civ_trait());
+    m_resource.set_civic_type_sd(&statics.civic_type());
+    m_resource.set_civic_sd(&statics.civic());
     m_resource.set_resource_sd(&statics.resource());
     m_resource.set_res_dist_sd(&statics.res_dist());
     m_resource.set_res_type_sd(&statics.res_type());
@@ -290,6 +384,7 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_resource.set_tech_sd(&statics.tech());
     m_resource.set_unit_action_sd(&statics.unit_action());
     m_resource.set_unit_role_sd(&statics.unit_role());
+    m_resource.set_city_role_sd(&statics.city_role());
     m_resource.set_unit_type_sd(&statics.unit_type());
     m_resource.set_unit_domain_sd(&statics.unit_domain());
     m_resource.set_unit_level_sd(&statics.unit_level());
@@ -312,6 +407,8 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_res_dist.set_city_job_sd(&statics.city_job());
     m_res_dist.set_civ_sd(&statics.civ());
     m_res_dist.set_civ_trait_sd(&statics.civ_trait());
+    m_res_dist.set_civic_type_sd(&statics.civic_type());
+    m_res_dist.set_civic_sd(&statics.civic());
     m_res_dist.set_resource_sd(&statics.resource());
     m_res_dist.set_res_dist_sd(&statics.res_dist());
     m_res_dist.set_res_type_sd(&statics.res_type());
@@ -321,6 +418,7 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_res_dist.set_tech_sd(&statics.tech());
     m_res_dist.set_unit_action_sd(&statics.unit_action());
     m_res_dist.set_unit_role_sd(&statics.unit_role());
+    m_res_dist.set_city_role_sd(&statics.city_role());
     m_res_dist.set_unit_type_sd(&statics.unit_type());
     m_res_dist.set_unit_domain_sd(&statics.unit_domain());
     m_res_dist.set_unit_level_sd(&statics.unit_level());
@@ -343,6 +441,8 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_res_type.set_city_job_sd(&statics.city_job());
     m_res_type.set_civ_sd(&statics.civ());
     m_res_type.set_civ_trait_sd(&statics.civ_trait());
+    m_res_type.set_civic_type_sd(&statics.civic_type());
+    m_res_type.set_civic_sd(&statics.civic());
     m_res_type.set_resource_sd(&statics.resource());
     m_res_type.set_res_dist_sd(&statics.res_dist());
     m_res_type.set_res_type_sd(&statics.res_type());
@@ -352,6 +452,7 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_res_type.set_tech_sd(&statics.tech());
     m_res_type.set_unit_action_sd(&statics.unit_action());
     m_res_type.set_unit_role_sd(&statics.unit_role());
+    m_res_type.set_city_role_sd(&statics.city_role());
     m_res_type.set_unit_type_sd(&statics.unit_type());
     m_res_type.set_unit_domain_sd(&statics.unit_domain());
     m_res_type.set_unit_level_sd(&statics.unit_level());
@@ -374,6 +475,8 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_small_wonder.set_city_job_sd(&statics.city_job());
     m_small_wonder.set_civ_sd(&statics.civ());
     m_small_wonder.set_civ_trait_sd(&statics.civ_trait());
+    m_small_wonder.set_civic_type_sd(&statics.civic_type());
+    m_small_wonder.set_civic_sd(&statics.civic());
     m_small_wonder.set_resource_sd(&statics.resource());
     m_small_wonder.set_res_dist_sd(&statics.res_dist());
     m_small_wonder.set_res_type_sd(&statics.res_type());
@@ -383,6 +486,7 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_small_wonder.set_tech_sd(&statics.tech());
     m_small_wonder.set_unit_action_sd(&statics.unit_action());
     m_small_wonder.set_unit_role_sd(&statics.unit_role());
+    m_small_wonder.set_city_role_sd(&statics.city_role());
     m_small_wonder.set_unit_type_sd(&statics.unit_type());
     m_small_wonder.set_unit_domain_sd(&statics.unit_domain());
     m_small_wonder.set_unit_level_sd(&statics.unit_level());
@@ -405,6 +509,8 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_tech_era.set_city_job_sd(&statics.city_job());
     m_tech_era.set_civ_sd(&statics.civ());
     m_tech_era.set_civ_trait_sd(&statics.civ_trait());
+    m_tech_era.set_civic_type_sd(&statics.civic_type());
+    m_tech_era.set_civic_sd(&statics.civic());
     m_tech_era.set_resource_sd(&statics.resource());
     m_tech_era.set_res_dist_sd(&statics.res_dist());
     m_tech_era.set_res_type_sd(&statics.res_type());
@@ -414,6 +520,7 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_tech_era.set_tech_sd(&statics.tech());
     m_tech_era.set_unit_action_sd(&statics.unit_action());
     m_tech_era.set_unit_role_sd(&statics.unit_role());
+    m_tech_era.set_city_role_sd(&statics.city_role());
     m_tech_era.set_unit_type_sd(&statics.unit_type());
     m_tech_era.set_unit_domain_sd(&statics.unit_domain());
     m_tech_era.set_unit_level_sd(&statics.unit_level());
@@ -436,6 +543,8 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_tech_age.set_city_job_sd(&statics.city_job());
     m_tech_age.set_civ_sd(&statics.civ());
     m_tech_age.set_civ_trait_sd(&statics.civ_trait());
+    m_tech_age.set_civic_type_sd(&statics.civic_type());
+    m_tech_age.set_civic_sd(&statics.civic());
     m_tech_age.set_resource_sd(&statics.resource());
     m_tech_age.set_res_dist_sd(&statics.res_dist());
     m_tech_age.set_res_type_sd(&statics.res_type());
@@ -445,6 +554,7 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_tech_age.set_tech_sd(&statics.tech());
     m_tech_age.set_unit_action_sd(&statics.unit_action());
     m_tech_age.set_unit_role_sd(&statics.unit_role());
+    m_tech_age.set_city_role_sd(&statics.city_role());
     m_tech_age.set_unit_type_sd(&statics.unit_type());
     m_tech_age.set_unit_domain_sd(&statics.unit_domain());
     m_tech_age.set_unit_level_sd(&statics.unit_level());
@@ -467,6 +577,8 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_tech.set_city_job_sd(&statics.city_job());
     m_tech.set_civ_sd(&statics.civ());
     m_tech.set_civ_trait_sd(&statics.civ_trait());
+    m_tech.set_civic_type_sd(&statics.civic_type());
+    m_tech.set_civic_sd(&statics.civic());
     m_tech.set_resource_sd(&statics.resource());
     m_tech.set_res_dist_sd(&statics.res_dist());
     m_tech.set_res_type_sd(&statics.res_type());
@@ -476,6 +588,7 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_tech.set_tech_sd(&statics.tech());
     m_tech.set_unit_action_sd(&statics.unit_action());
     m_tech.set_unit_role_sd(&statics.unit_role());
+    m_tech.set_city_role_sd(&statics.city_role());
     m_tech.set_unit_type_sd(&statics.unit_type());
     m_tech.set_unit_domain_sd(&statics.unit_domain());
     m_tech.set_unit_level_sd(&statics.unit_level());
@@ -498,6 +611,8 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_unit_action.set_city_job_sd(&statics.city_job());
     m_unit_action.set_civ_sd(&statics.civ());
     m_unit_action.set_civ_trait_sd(&statics.civ_trait());
+    m_unit_action.set_civic_type_sd(&statics.civic_type());
+    m_unit_action.set_civic_sd(&statics.civic());
     m_unit_action.set_resource_sd(&statics.resource());
     m_unit_action.set_res_dist_sd(&statics.res_dist());
     m_unit_action.set_res_type_sd(&statics.res_type());
@@ -507,6 +622,7 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_unit_action.set_tech_sd(&statics.tech());
     m_unit_action.set_unit_action_sd(&statics.unit_action());
     m_unit_action.set_unit_role_sd(&statics.unit_role());
+    m_unit_action.set_city_role_sd(&statics.city_role());
     m_unit_action.set_unit_type_sd(&statics.unit_type());
     m_unit_action.set_unit_domain_sd(&statics.unit_domain());
     m_unit_action.set_unit_level_sd(&statics.unit_level());
@@ -529,6 +645,8 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_unit_role.set_city_job_sd(&statics.city_job());
     m_unit_role.set_civ_sd(&statics.civ());
     m_unit_role.set_civ_trait_sd(&statics.civ_trait());
+    m_unit_role.set_civic_type_sd(&statics.civic_type());
+    m_unit_role.set_civic_sd(&statics.civic());
     m_unit_role.set_resource_sd(&statics.resource());
     m_unit_role.set_res_dist_sd(&statics.res_dist());
     m_unit_role.set_res_type_sd(&statics.res_type());
@@ -538,6 +656,7 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_unit_role.set_tech_sd(&statics.tech());
     m_unit_role.set_unit_action_sd(&statics.unit_action());
     m_unit_role.set_unit_role_sd(&statics.unit_role());
+    m_unit_role.set_city_role_sd(&statics.city_role());
     m_unit_role.set_unit_type_sd(&statics.unit_type());
     m_unit_role.set_unit_domain_sd(&statics.unit_domain());
     m_unit_role.set_unit_level_sd(&statics.unit_level());
@@ -553,6 +672,40 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_unit_role.set_worker_job_imp_sd(&statics.worker_job_imp());
     m_unit_role.set_tile_yield_type_sd(&statics.tile_yield_type());
     m_unit_role.set_improvement_yield_sd(&statics.improvement_yield());
+    m_city_role.set_building_sd(&statics.building());
+    m_city_role.set_toggle_city_sd(&statics.toggle_city());
+    m_city_role.set_toggle_civ_sd(&statics.toggle_civ());
+    m_city_role.set_toggle_global_sd(&statics.toggle_global());
+    m_city_role.set_city_job_sd(&statics.city_job());
+    m_city_role.set_civ_sd(&statics.civ());
+    m_city_role.set_civ_trait_sd(&statics.civ_trait());
+    m_city_role.set_civic_type_sd(&statics.civic_type());
+    m_city_role.set_civic_sd(&statics.civic());
+    m_city_role.set_resource_sd(&statics.resource());
+    m_city_role.set_res_dist_sd(&statics.res_dist());
+    m_city_role.set_res_type_sd(&statics.res_type());
+    m_city_role.set_small_wonder_sd(&statics.small_wonder());
+    m_city_role.set_tech_era_sd(&statics.tech_era());
+    m_city_role.set_tech_age_sd(&statics.tech_age());
+    m_city_role.set_tech_sd(&statics.tech());
+    m_city_role.set_unit_action_sd(&statics.unit_action());
+    m_city_role.set_unit_role_sd(&statics.unit_role());
+    m_city_role.set_city_role_sd(&statics.city_role());
+    m_city_role.set_unit_type_sd(&statics.unit_type());
+    m_city_role.set_unit_domain_sd(&statics.unit_domain());
+    m_city_role.set_unit_level_sd(&statics.unit_level());
+    m_city_role.set_unit_sd(&statics.unit());
+    m_city_role.set_wonder_sd(&statics.wonder());
+    m_city_role.set_map_overlay_sd(&statics.map_overlay());
+    m_city_role.set_map_attribute_sd(&statics.map_attribute());
+    m_city_role.set_map_terrain_sd(&statics.map_terrain());
+    m_city_role.set_map_climate_sd(&statics.map_climate());
+    m_city_role.set_worker_job_target_sd(&statics.worker_job_target());
+    m_city_role.set_worker_job_type_sd(&statics.worker_job_type());
+    m_city_role.set_worker_job_sd(&statics.worker_job());
+    m_city_role.set_worker_job_imp_sd(&statics.worker_job_imp());
+    m_city_role.set_tile_yield_type_sd(&statics.tile_yield_type());
+    m_city_role.set_improvement_yield_sd(&statics.improvement_yield());
     m_unit_type.set_building_sd(&statics.building());
     m_unit_type.set_toggle_city_sd(&statics.toggle_city());
     m_unit_type.set_toggle_civ_sd(&statics.toggle_civ());
@@ -560,6 +713,8 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_unit_type.set_city_job_sd(&statics.city_job());
     m_unit_type.set_civ_sd(&statics.civ());
     m_unit_type.set_civ_trait_sd(&statics.civ_trait());
+    m_unit_type.set_civic_type_sd(&statics.civic_type());
+    m_unit_type.set_civic_sd(&statics.civic());
     m_unit_type.set_resource_sd(&statics.resource());
     m_unit_type.set_res_dist_sd(&statics.res_dist());
     m_unit_type.set_res_type_sd(&statics.res_type());
@@ -569,6 +724,7 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_unit_type.set_tech_sd(&statics.tech());
     m_unit_type.set_unit_action_sd(&statics.unit_action());
     m_unit_type.set_unit_role_sd(&statics.unit_role());
+    m_unit_type.set_city_role_sd(&statics.city_role());
     m_unit_type.set_unit_type_sd(&statics.unit_type());
     m_unit_type.set_unit_domain_sd(&statics.unit_domain());
     m_unit_type.set_unit_level_sd(&statics.unit_level());
@@ -591,6 +747,8 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_unit_domain.set_city_job_sd(&statics.city_job());
     m_unit_domain.set_civ_sd(&statics.civ());
     m_unit_domain.set_civ_trait_sd(&statics.civ_trait());
+    m_unit_domain.set_civic_type_sd(&statics.civic_type());
+    m_unit_domain.set_civic_sd(&statics.civic());
     m_unit_domain.set_resource_sd(&statics.resource());
     m_unit_domain.set_res_dist_sd(&statics.res_dist());
     m_unit_domain.set_res_type_sd(&statics.res_type());
@@ -600,6 +758,7 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_unit_domain.set_tech_sd(&statics.tech());
     m_unit_domain.set_unit_action_sd(&statics.unit_action());
     m_unit_domain.set_unit_role_sd(&statics.unit_role());
+    m_unit_domain.set_city_role_sd(&statics.city_role());
     m_unit_domain.set_unit_type_sd(&statics.unit_type());
     m_unit_domain.set_unit_domain_sd(&statics.unit_domain());
     m_unit_domain.set_unit_level_sd(&statics.unit_level());
@@ -622,6 +781,8 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_unit_level.set_city_job_sd(&statics.city_job());
     m_unit_level.set_civ_sd(&statics.civ());
     m_unit_level.set_civ_trait_sd(&statics.civ_trait());
+    m_unit_level.set_civic_type_sd(&statics.civic_type());
+    m_unit_level.set_civic_sd(&statics.civic());
     m_unit_level.set_resource_sd(&statics.resource());
     m_unit_level.set_res_dist_sd(&statics.res_dist());
     m_unit_level.set_res_type_sd(&statics.res_type());
@@ -631,6 +792,7 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_unit_level.set_tech_sd(&statics.tech());
     m_unit_level.set_unit_action_sd(&statics.unit_action());
     m_unit_level.set_unit_role_sd(&statics.unit_role());
+    m_unit_level.set_city_role_sd(&statics.city_role());
     m_unit_level.set_unit_type_sd(&statics.unit_type());
     m_unit_level.set_unit_domain_sd(&statics.unit_domain());
     m_unit_level.set_unit_level_sd(&statics.unit_level());
@@ -653,6 +815,8 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_unit.set_city_job_sd(&statics.city_job());
     m_unit.set_civ_sd(&statics.civ());
     m_unit.set_civ_trait_sd(&statics.civ_trait());
+    m_unit.set_civic_type_sd(&statics.civic_type());
+    m_unit.set_civic_sd(&statics.civic());
     m_unit.set_resource_sd(&statics.resource());
     m_unit.set_res_dist_sd(&statics.res_dist());
     m_unit.set_res_type_sd(&statics.res_type());
@@ -662,6 +826,7 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_unit.set_tech_sd(&statics.tech());
     m_unit.set_unit_action_sd(&statics.unit_action());
     m_unit.set_unit_role_sd(&statics.unit_role());
+    m_unit.set_city_role_sd(&statics.city_role());
     m_unit.set_unit_type_sd(&statics.unit_type());
     m_unit.set_unit_domain_sd(&statics.unit_domain());
     m_unit.set_unit_level_sd(&statics.unit_level());
@@ -684,6 +849,8 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_wonder.set_city_job_sd(&statics.city_job());
     m_wonder.set_civ_sd(&statics.civ());
     m_wonder.set_civ_trait_sd(&statics.civ_trait());
+    m_wonder.set_civic_type_sd(&statics.civic_type());
+    m_wonder.set_civic_sd(&statics.civic());
     m_wonder.set_resource_sd(&statics.resource());
     m_wonder.set_res_dist_sd(&statics.res_dist());
     m_wonder.set_res_type_sd(&statics.res_type());
@@ -693,6 +860,7 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_wonder.set_tech_sd(&statics.tech());
     m_wonder.set_unit_action_sd(&statics.unit_action());
     m_wonder.set_unit_role_sd(&statics.unit_role());
+    m_wonder.set_city_role_sd(&statics.city_role());
     m_wonder.set_unit_type_sd(&statics.unit_type());
     m_wonder.set_unit_domain_sd(&statics.unit_domain());
     m_wonder.set_unit_level_sd(&statics.unit_level());
@@ -715,6 +883,8 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_map_overlay.set_city_job_sd(&statics.city_job());
     m_map_overlay.set_civ_sd(&statics.civ());
     m_map_overlay.set_civ_trait_sd(&statics.civ_trait());
+    m_map_overlay.set_civic_type_sd(&statics.civic_type());
+    m_map_overlay.set_civic_sd(&statics.civic());
     m_map_overlay.set_resource_sd(&statics.resource());
     m_map_overlay.set_res_dist_sd(&statics.res_dist());
     m_map_overlay.set_res_type_sd(&statics.res_type());
@@ -724,6 +894,7 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_map_overlay.set_tech_sd(&statics.tech());
     m_map_overlay.set_unit_action_sd(&statics.unit_action());
     m_map_overlay.set_unit_role_sd(&statics.unit_role());
+    m_map_overlay.set_city_role_sd(&statics.city_role());
     m_map_overlay.set_unit_type_sd(&statics.unit_type());
     m_map_overlay.set_unit_domain_sd(&statics.unit_domain());
     m_map_overlay.set_unit_level_sd(&statics.unit_level());
@@ -746,6 +917,8 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_map_attribute.set_city_job_sd(&statics.city_job());
     m_map_attribute.set_civ_sd(&statics.civ());
     m_map_attribute.set_civ_trait_sd(&statics.civ_trait());
+    m_map_attribute.set_civic_type_sd(&statics.civic_type());
+    m_map_attribute.set_civic_sd(&statics.civic());
     m_map_attribute.set_resource_sd(&statics.resource());
     m_map_attribute.set_res_dist_sd(&statics.res_dist());
     m_map_attribute.set_res_type_sd(&statics.res_type());
@@ -755,6 +928,7 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_map_attribute.set_tech_sd(&statics.tech());
     m_map_attribute.set_unit_action_sd(&statics.unit_action());
     m_map_attribute.set_unit_role_sd(&statics.unit_role());
+    m_map_attribute.set_city_role_sd(&statics.city_role());
     m_map_attribute.set_unit_type_sd(&statics.unit_type());
     m_map_attribute.set_unit_domain_sd(&statics.unit_domain());
     m_map_attribute.set_unit_level_sd(&statics.unit_level());
@@ -777,6 +951,8 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_map_terrain.set_city_job_sd(&statics.city_job());
     m_map_terrain.set_civ_sd(&statics.civ());
     m_map_terrain.set_civ_trait_sd(&statics.civ_trait());
+    m_map_terrain.set_civic_type_sd(&statics.civic_type());
+    m_map_terrain.set_civic_sd(&statics.civic());
     m_map_terrain.set_resource_sd(&statics.resource());
     m_map_terrain.set_res_dist_sd(&statics.res_dist());
     m_map_terrain.set_res_type_sd(&statics.res_type());
@@ -786,6 +962,7 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_map_terrain.set_tech_sd(&statics.tech());
     m_map_terrain.set_unit_action_sd(&statics.unit_action());
     m_map_terrain.set_unit_role_sd(&statics.unit_role());
+    m_map_terrain.set_city_role_sd(&statics.city_role());
     m_map_terrain.set_unit_type_sd(&statics.unit_type());
     m_map_terrain.set_unit_domain_sd(&statics.unit_domain());
     m_map_terrain.set_unit_level_sd(&statics.unit_level());
@@ -808,6 +985,8 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_map_climate.set_city_job_sd(&statics.city_job());
     m_map_climate.set_civ_sd(&statics.civ());
     m_map_climate.set_civ_trait_sd(&statics.civ_trait());
+    m_map_climate.set_civic_type_sd(&statics.civic_type());
+    m_map_climate.set_civic_sd(&statics.civic());
     m_map_climate.set_resource_sd(&statics.resource());
     m_map_climate.set_res_dist_sd(&statics.res_dist());
     m_map_climate.set_res_type_sd(&statics.res_type());
@@ -817,6 +996,7 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_map_climate.set_tech_sd(&statics.tech());
     m_map_climate.set_unit_action_sd(&statics.unit_action());
     m_map_climate.set_unit_role_sd(&statics.unit_role());
+    m_map_climate.set_city_role_sd(&statics.city_role());
     m_map_climate.set_unit_type_sd(&statics.unit_type());
     m_map_climate.set_unit_domain_sd(&statics.unit_domain());
     m_map_climate.set_unit_level_sd(&statics.unit_level());
@@ -839,6 +1019,8 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_worker_job_target.set_city_job_sd(&statics.city_job());
     m_worker_job_target.set_civ_sd(&statics.civ());
     m_worker_job_target.set_civ_trait_sd(&statics.civ_trait());
+    m_worker_job_target.set_civic_type_sd(&statics.civic_type());
+    m_worker_job_target.set_civic_sd(&statics.civic());
     m_worker_job_target.set_resource_sd(&statics.resource());
     m_worker_job_target.set_res_dist_sd(&statics.res_dist());
     m_worker_job_target.set_res_type_sd(&statics.res_type());
@@ -848,6 +1030,7 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_worker_job_target.set_tech_sd(&statics.tech());
     m_worker_job_target.set_unit_action_sd(&statics.unit_action());
     m_worker_job_target.set_unit_role_sd(&statics.unit_role());
+    m_worker_job_target.set_city_role_sd(&statics.city_role());
     m_worker_job_target.set_unit_type_sd(&statics.unit_type());
     m_worker_job_target.set_unit_domain_sd(&statics.unit_domain());
     m_worker_job_target.set_unit_level_sd(&statics.unit_level());
@@ -870,6 +1053,8 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_worker_job_type.set_city_job_sd(&statics.city_job());
     m_worker_job_type.set_civ_sd(&statics.civ());
     m_worker_job_type.set_civ_trait_sd(&statics.civ_trait());
+    m_worker_job_type.set_civic_type_sd(&statics.civic_type());
+    m_worker_job_type.set_civic_sd(&statics.civic());
     m_worker_job_type.set_resource_sd(&statics.resource());
     m_worker_job_type.set_res_dist_sd(&statics.res_dist());
     m_worker_job_type.set_res_type_sd(&statics.res_type());
@@ -879,6 +1064,7 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_worker_job_type.set_tech_sd(&statics.tech());
     m_worker_job_type.set_unit_action_sd(&statics.unit_action());
     m_worker_job_type.set_unit_role_sd(&statics.unit_role());
+    m_worker_job_type.set_city_role_sd(&statics.city_role());
     m_worker_job_type.set_unit_type_sd(&statics.unit_type());
     m_worker_job_type.set_unit_domain_sd(&statics.unit_domain());
     m_worker_job_type.set_unit_level_sd(&statics.unit_level());
@@ -901,6 +1087,8 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_worker_job.set_city_job_sd(&statics.city_job());
     m_worker_job.set_civ_sd(&statics.civ());
     m_worker_job.set_civ_trait_sd(&statics.civ_trait());
+    m_worker_job.set_civic_type_sd(&statics.civic_type());
+    m_worker_job.set_civic_sd(&statics.civic());
     m_worker_job.set_resource_sd(&statics.resource());
     m_worker_job.set_res_dist_sd(&statics.res_dist());
     m_worker_job.set_res_type_sd(&statics.res_type());
@@ -910,6 +1098,7 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_worker_job.set_tech_sd(&statics.tech());
     m_worker_job.set_unit_action_sd(&statics.unit_action());
     m_worker_job.set_unit_role_sd(&statics.unit_role());
+    m_worker_job.set_city_role_sd(&statics.city_role());
     m_worker_job.set_unit_type_sd(&statics.unit_type());
     m_worker_job.set_unit_domain_sd(&statics.unit_domain());
     m_worker_job.set_unit_level_sd(&statics.unit_level());
@@ -932,6 +1121,8 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_worker_job_imp.set_city_job_sd(&statics.city_job());
     m_worker_job_imp.set_civ_sd(&statics.civ());
     m_worker_job_imp.set_civ_trait_sd(&statics.civ_trait());
+    m_worker_job_imp.set_civic_type_sd(&statics.civic_type());
+    m_worker_job_imp.set_civic_sd(&statics.civic());
     m_worker_job_imp.set_resource_sd(&statics.resource());
     m_worker_job_imp.set_res_dist_sd(&statics.res_dist());
     m_worker_job_imp.set_res_type_sd(&statics.res_type());
@@ -941,6 +1132,7 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_worker_job_imp.set_tech_sd(&statics.tech());
     m_worker_job_imp.set_unit_action_sd(&statics.unit_action());
     m_worker_job_imp.set_unit_role_sd(&statics.unit_role());
+    m_worker_job_imp.set_city_role_sd(&statics.city_role());
     m_worker_job_imp.set_unit_type_sd(&statics.unit_type());
     m_worker_job_imp.set_unit_domain_sd(&statics.unit_domain());
     m_worker_job_imp.set_unit_level_sd(&statics.unit_level());
@@ -963,6 +1155,8 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_tile_yield_type.set_city_job_sd(&statics.city_job());
     m_tile_yield_type.set_civ_sd(&statics.civ());
     m_tile_yield_type.set_civ_trait_sd(&statics.civ_trait());
+    m_tile_yield_type.set_civic_type_sd(&statics.civic_type());
+    m_tile_yield_type.set_civic_sd(&statics.civic());
     m_tile_yield_type.set_resource_sd(&statics.resource());
     m_tile_yield_type.set_res_dist_sd(&statics.res_dist());
     m_tile_yield_type.set_res_type_sd(&statics.res_type());
@@ -972,6 +1166,7 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_tile_yield_type.set_tech_sd(&statics.tech());
     m_tile_yield_type.set_unit_action_sd(&statics.unit_action());
     m_tile_yield_type.set_unit_role_sd(&statics.unit_role());
+    m_tile_yield_type.set_city_role_sd(&statics.city_role());
     m_tile_yield_type.set_unit_type_sd(&statics.unit_type());
     m_tile_yield_type.set_unit_domain_sd(&statics.unit_domain());
     m_tile_yield_type.set_unit_level_sd(&statics.unit_level());
@@ -994,6 +1189,8 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_improvement_yield.set_city_job_sd(&statics.city_job());
     m_improvement_yield.set_civ_sd(&statics.civ());
     m_improvement_yield.set_civ_trait_sd(&statics.civ_trait());
+    m_improvement_yield.set_civic_type_sd(&statics.civic_type());
+    m_improvement_yield.set_civic_sd(&statics.civic());
     m_improvement_yield.set_resource_sd(&statics.resource());
     m_improvement_yield.set_res_dist_sd(&statics.res_dist());
     m_improvement_yield.set_res_type_sd(&statics.res_type());
@@ -1003,6 +1200,7 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_improvement_yield.set_tech_sd(&statics.tech());
     m_improvement_yield.set_unit_action_sd(&statics.unit_action());
     m_improvement_yield.set_unit_role_sd(&statics.unit_role());
+    m_improvement_yield.set_city_role_sd(&statics.city_role());
     m_improvement_yield.set_unit_type_sd(&statics.unit_type());
     m_improvement_yield.set_unit_domain_sd(&statics.unit_domain());
     m_improvement_yield.set_unit_level_sd(&statics.unit_level());
@@ -1061,6 +1259,18 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     }
     m_civ_trait.close_writer();
     
+    m_civic_type.open_writer();
+    for (u16 i = 0; i < statics.civic_type().get_item_count(); ++i) {
+        m_civic_type.pr_item(statics.civic_type().get_name(CivicTypeStaticDataKey::from_raw(i)), statics.civic_type().get_item(CivicTypeStaticDataKey::from_raw(i)));
+    }
+    m_civic_type.close_writer();
+    
+    m_civic.open_writer();
+    for (u16 i = 0; i < statics.civic().get_item_count(); ++i) {
+        m_civic.pr_item(statics.civic().get_name(CivicStaticDataKey::from_raw(i)), statics.civic().get_item(CivicStaticDataKey::from_raw(i)));
+    }
+    m_civic.close_writer();
+    
     m_resource.open_writer();
     for (u16 i = 0; i < statics.resource().get_item_count(); ++i) {
         m_resource.pr_item(statics.resource().get_name(ResourceStaticDataKey::from_raw(i)), statics.resource().get_item(ResourceStaticDataKey::from_raw(i)));
@@ -1114,6 +1324,12 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
         m_unit_role.pr_item(statics.unit_role().get_name(UnitRoleStaticDataKey::from_raw(i)), statics.unit_role().get_item(UnitRoleStaticDataKey::from_raw(i)));
     }
     m_unit_role.close_writer();
+    
+    m_city_role.open_writer();
+    for (u16 i = 0; i < statics.city_role().get_item_count(); ++i) {
+        m_city_role.pr_item(statics.city_role().get_name(CityRoleStaticDataKey::from_raw(i)), statics.city_role().get_item(CityRoleStaticDataKey::from_raw(i)));
+    }
+    m_city_role.close_writer();
     
     m_unit_type.open_writer();
     for (u16 i = 0; i < statics.unit_type().get_item_count(); ++i) {
@@ -1212,6 +1428,8 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_building.set_city_job_sd(NULL);
     m_building.set_civ_sd(NULL);
     m_building.set_civ_trait_sd(NULL);
+    m_building.set_civic_type_sd(NULL);
+    m_building.set_civic_sd(NULL);
     m_building.set_resource_sd(NULL);
     m_building.set_res_dist_sd(NULL);
     m_building.set_res_type_sd(NULL);
@@ -1221,6 +1439,7 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_building.set_tech_sd(NULL);
     m_building.set_unit_action_sd(NULL);
     m_building.set_unit_role_sd(NULL);
+    m_building.set_city_role_sd(NULL);
     m_building.set_unit_type_sd(NULL);
     m_building.set_unit_domain_sd(NULL);
     m_building.set_unit_level_sd(NULL);
@@ -1243,6 +1462,8 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_toggle_city.set_city_job_sd(NULL);
     m_toggle_city.set_civ_sd(NULL);
     m_toggle_city.set_civ_trait_sd(NULL);
+    m_toggle_city.set_civic_type_sd(NULL);
+    m_toggle_city.set_civic_sd(NULL);
     m_toggle_city.set_resource_sd(NULL);
     m_toggle_city.set_res_dist_sd(NULL);
     m_toggle_city.set_res_type_sd(NULL);
@@ -1252,6 +1473,7 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_toggle_city.set_tech_sd(NULL);
     m_toggle_city.set_unit_action_sd(NULL);
     m_toggle_city.set_unit_role_sd(NULL);
+    m_toggle_city.set_city_role_sd(NULL);
     m_toggle_city.set_unit_type_sd(NULL);
     m_toggle_city.set_unit_domain_sd(NULL);
     m_toggle_city.set_unit_level_sd(NULL);
@@ -1274,6 +1496,8 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_toggle_civ.set_city_job_sd(NULL);
     m_toggle_civ.set_civ_sd(NULL);
     m_toggle_civ.set_civ_trait_sd(NULL);
+    m_toggle_civ.set_civic_type_sd(NULL);
+    m_toggle_civ.set_civic_sd(NULL);
     m_toggle_civ.set_resource_sd(NULL);
     m_toggle_civ.set_res_dist_sd(NULL);
     m_toggle_civ.set_res_type_sd(NULL);
@@ -1283,6 +1507,7 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_toggle_civ.set_tech_sd(NULL);
     m_toggle_civ.set_unit_action_sd(NULL);
     m_toggle_civ.set_unit_role_sd(NULL);
+    m_toggle_civ.set_city_role_sd(NULL);
     m_toggle_civ.set_unit_type_sd(NULL);
     m_toggle_civ.set_unit_domain_sd(NULL);
     m_toggle_civ.set_unit_level_sd(NULL);
@@ -1305,6 +1530,8 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_toggle_global.set_city_job_sd(NULL);
     m_toggle_global.set_civ_sd(NULL);
     m_toggle_global.set_civ_trait_sd(NULL);
+    m_toggle_global.set_civic_type_sd(NULL);
+    m_toggle_global.set_civic_sd(NULL);
     m_toggle_global.set_resource_sd(NULL);
     m_toggle_global.set_res_dist_sd(NULL);
     m_toggle_global.set_res_type_sd(NULL);
@@ -1314,6 +1541,7 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_toggle_global.set_tech_sd(NULL);
     m_toggle_global.set_unit_action_sd(NULL);
     m_toggle_global.set_unit_role_sd(NULL);
+    m_toggle_global.set_city_role_sd(NULL);
     m_toggle_global.set_unit_type_sd(NULL);
     m_toggle_global.set_unit_domain_sd(NULL);
     m_toggle_global.set_unit_level_sd(NULL);
@@ -1336,6 +1564,8 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_city_job.set_city_job_sd(NULL);
     m_city_job.set_civ_sd(NULL);
     m_city_job.set_civ_trait_sd(NULL);
+    m_city_job.set_civic_type_sd(NULL);
+    m_city_job.set_civic_sd(NULL);
     m_city_job.set_resource_sd(NULL);
     m_city_job.set_res_dist_sd(NULL);
     m_city_job.set_res_type_sd(NULL);
@@ -1345,6 +1575,7 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_city_job.set_tech_sd(NULL);
     m_city_job.set_unit_action_sd(NULL);
     m_city_job.set_unit_role_sd(NULL);
+    m_city_job.set_city_role_sd(NULL);
     m_city_job.set_unit_type_sd(NULL);
     m_city_job.set_unit_domain_sd(NULL);
     m_city_job.set_unit_level_sd(NULL);
@@ -1367,6 +1598,8 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_civ.set_city_job_sd(NULL);
     m_civ.set_civ_sd(NULL);
     m_civ.set_civ_trait_sd(NULL);
+    m_civ.set_civic_type_sd(NULL);
+    m_civ.set_civic_sd(NULL);
     m_civ.set_resource_sd(NULL);
     m_civ.set_res_dist_sd(NULL);
     m_civ.set_res_type_sd(NULL);
@@ -1376,6 +1609,7 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_civ.set_tech_sd(NULL);
     m_civ.set_unit_action_sd(NULL);
     m_civ.set_unit_role_sd(NULL);
+    m_civ.set_city_role_sd(NULL);
     m_civ.set_unit_type_sd(NULL);
     m_civ.set_unit_domain_sd(NULL);
     m_civ.set_unit_level_sd(NULL);
@@ -1398,6 +1632,8 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_civ_trait.set_city_job_sd(NULL);
     m_civ_trait.set_civ_sd(NULL);
     m_civ_trait.set_civ_trait_sd(NULL);
+    m_civ_trait.set_civic_type_sd(NULL);
+    m_civ_trait.set_civic_sd(NULL);
     m_civ_trait.set_resource_sd(NULL);
     m_civ_trait.set_res_dist_sd(NULL);
     m_civ_trait.set_res_type_sd(NULL);
@@ -1407,6 +1643,7 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_civ_trait.set_tech_sd(NULL);
     m_civ_trait.set_unit_action_sd(NULL);
     m_civ_trait.set_unit_role_sd(NULL);
+    m_civ_trait.set_city_role_sd(NULL);
     m_civ_trait.set_unit_type_sd(NULL);
     m_civ_trait.set_unit_domain_sd(NULL);
     m_civ_trait.set_unit_level_sd(NULL);
@@ -1422,6 +1659,74 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_civ_trait.set_worker_job_imp_sd(NULL);
     m_civ_trait.set_tile_yield_type_sd(NULL);
     m_civ_trait.set_improvement_yield_sd(NULL);
+    m_civic_type.set_building_sd(NULL);
+    m_civic_type.set_toggle_city_sd(NULL);
+    m_civic_type.set_toggle_civ_sd(NULL);
+    m_civic_type.set_toggle_global_sd(NULL);
+    m_civic_type.set_city_job_sd(NULL);
+    m_civic_type.set_civ_sd(NULL);
+    m_civic_type.set_civ_trait_sd(NULL);
+    m_civic_type.set_civic_type_sd(NULL);
+    m_civic_type.set_civic_sd(NULL);
+    m_civic_type.set_resource_sd(NULL);
+    m_civic_type.set_res_dist_sd(NULL);
+    m_civic_type.set_res_type_sd(NULL);
+    m_civic_type.set_small_wonder_sd(NULL);
+    m_civic_type.set_tech_era_sd(NULL);
+    m_civic_type.set_tech_age_sd(NULL);
+    m_civic_type.set_tech_sd(NULL);
+    m_civic_type.set_unit_action_sd(NULL);
+    m_civic_type.set_unit_role_sd(NULL);
+    m_civic_type.set_city_role_sd(NULL);
+    m_civic_type.set_unit_type_sd(NULL);
+    m_civic_type.set_unit_domain_sd(NULL);
+    m_civic_type.set_unit_level_sd(NULL);
+    m_civic_type.set_unit_sd(NULL);
+    m_civic_type.set_wonder_sd(NULL);
+    m_civic_type.set_map_overlay_sd(NULL);
+    m_civic_type.set_map_attribute_sd(NULL);
+    m_civic_type.set_map_terrain_sd(NULL);
+    m_civic_type.set_map_climate_sd(NULL);
+    m_civic_type.set_worker_job_target_sd(NULL);
+    m_civic_type.set_worker_job_type_sd(NULL);
+    m_civic_type.set_worker_job_sd(NULL);
+    m_civic_type.set_worker_job_imp_sd(NULL);
+    m_civic_type.set_tile_yield_type_sd(NULL);
+    m_civic_type.set_improvement_yield_sd(NULL);
+    m_civic.set_building_sd(NULL);
+    m_civic.set_toggle_city_sd(NULL);
+    m_civic.set_toggle_civ_sd(NULL);
+    m_civic.set_toggle_global_sd(NULL);
+    m_civic.set_city_job_sd(NULL);
+    m_civic.set_civ_sd(NULL);
+    m_civic.set_civ_trait_sd(NULL);
+    m_civic.set_civic_type_sd(NULL);
+    m_civic.set_civic_sd(NULL);
+    m_civic.set_resource_sd(NULL);
+    m_civic.set_res_dist_sd(NULL);
+    m_civic.set_res_type_sd(NULL);
+    m_civic.set_small_wonder_sd(NULL);
+    m_civic.set_tech_era_sd(NULL);
+    m_civic.set_tech_age_sd(NULL);
+    m_civic.set_tech_sd(NULL);
+    m_civic.set_unit_action_sd(NULL);
+    m_civic.set_unit_role_sd(NULL);
+    m_civic.set_city_role_sd(NULL);
+    m_civic.set_unit_type_sd(NULL);
+    m_civic.set_unit_domain_sd(NULL);
+    m_civic.set_unit_level_sd(NULL);
+    m_civic.set_unit_sd(NULL);
+    m_civic.set_wonder_sd(NULL);
+    m_civic.set_map_overlay_sd(NULL);
+    m_civic.set_map_attribute_sd(NULL);
+    m_civic.set_map_terrain_sd(NULL);
+    m_civic.set_map_climate_sd(NULL);
+    m_civic.set_worker_job_target_sd(NULL);
+    m_civic.set_worker_job_type_sd(NULL);
+    m_civic.set_worker_job_sd(NULL);
+    m_civic.set_worker_job_imp_sd(NULL);
+    m_civic.set_tile_yield_type_sd(NULL);
+    m_civic.set_improvement_yield_sd(NULL);
     m_resource.set_building_sd(NULL);
     m_resource.set_toggle_city_sd(NULL);
     m_resource.set_toggle_civ_sd(NULL);
@@ -1429,6 +1734,8 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_resource.set_city_job_sd(NULL);
     m_resource.set_civ_sd(NULL);
     m_resource.set_civ_trait_sd(NULL);
+    m_resource.set_civic_type_sd(NULL);
+    m_resource.set_civic_sd(NULL);
     m_resource.set_resource_sd(NULL);
     m_resource.set_res_dist_sd(NULL);
     m_resource.set_res_type_sd(NULL);
@@ -1438,6 +1745,7 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_resource.set_tech_sd(NULL);
     m_resource.set_unit_action_sd(NULL);
     m_resource.set_unit_role_sd(NULL);
+    m_resource.set_city_role_sd(NULL);
     m_resource.set_unit_type_sd(NULL);
     m_resource.set_unit_domain_sd(NULL);
     m_resource.set_unit_level_sd(NULL);
@@ -1460,6 +1768,8 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_res_dist.set_city_job_sd(NULL);
     m_res_dist.set_civ_sd(NULL);
     m_res_dist.set_civ_trait_sd(NULL);
+    m_res_dist.set_civic_type_sd(NULL);
+    m_res_dist.set_civic_sd(NULL);
     m_res_dist.set_resource_sd(NULL);
     m_res_dist.set_res_dist_sd(NULL);
     m_res_dist.set_res_type_sd(NULL);
@@ -1469,6 +1779,7 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_res_dist.set_tech_sd(NULL);
     m_res_dist.set_unit_action_sd(NULL);
     m_res_dist.set_unit_role_sd(NULL);
+    m_res_dist.set_city_role_sd(NULL);
     m_res_dist.set_unit_type_sd(NULL);
     m_res_dist.set_unit_domain_sd(NULL);
     m_res_dist.set_unit_level_sd(NULL);
@@ -1491,6 +1802,8 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_res_type.set_city_job_sd(NULL);
     m_res_type.set_civ_sd(NULL);
     m_res_type.set_civ_trait_sd(NULL);
+    m_res_type.set_civic_type_sd(NULL);
+    m_res_type.set_civic_sd(NULL);
     m_res_type.set_resource_sd(NULL);
     m_res_type.set_res_dist_sd(NULL);
     m_res_type.set_res_type_sd(NULL);
@@ -1500,6 +1813,7 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_res_type.set_tech_sd(NULL);
     m_res_type.set_unit_action_sd(NULL);
     m_res_type.set_unit_role_sd(NULL);
+    m_res_type.set_city_role_sd(NULL);
     m_res_type.set_unit_type_sd(NULL);
     m_res_type.set_unit_domain_sd(NULL);
     m_res_type.set_unit_level_sd(NULL);
@@ -1522,6 +1836,8 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_small_wonder.set_city_job_sd(NULL);
     m_small_wonder.set_civ_sd(NULL);
     m_small_wonder.set_civ_trait_sd(NULL);
+    m_small_wonder.set_civic_type_sd(NULL);
+    m_small_wonder.set_civic_sd(NULL);
     m_small_wonder.set_resource_sd(NULL);
     m_small_wonder.set_res_dist_sd(NULL);
     m_small_wonder.set_res_type_sd(NULL);
@@ -1531,6 +1847,7 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_small_wonder.set_tech_sd(NULL);
     m_small_wonder.set_unit_action_sd(NULL);
     m_small_wonder.set_unit_role_sd(NULL);
+    m_small_wonder.set_city_role_sd(NULL);
     m_small_wonder.set_unit_type_sd(NULL);
     m_small_wonder.set_unit_domain_sd(NULL);
     m_small_wonder.set_unit_level_sd(NULL);
@@ -1553,6 +1870,8 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_tech_era.set_city_job_sd(NULL);
     m_tech_era.set_civ_sd(NULL);
     m_tech_era.set_civ_trait_sd(NULL);
+    m_tech_era.set_civic_type_sd(NULL);
+    m_tech_era.set_civic_sd(NULL);
     m_tech_era.set_resource_sd(NULL);
     m_tech_era.set_res_dist_sd(NULL);
     m_tech_era.set_res_type_sd(NULL);
@@ -1562,6 +1881,7 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_tech_era.set_tech_sd(NULL);
     m_tech_era.set_unit_action_sd(NULL);
     m_tech_era.set_unit_role_sd(NULL);
+    m_tech_era.set_city_role_sd(NULL);
     m_tech_era.set_unit_type_sd(NULL);
     m_tech_era.set_unit_domain_sd(NULL);
     m_tech_era.set_unit_level_sd(NULL);
@@ -1584,6 +1904,8 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_tech_age.set_city_job_sd(NULL);
     m_tech_age.set_civ_sd(NULL);
     m_tech_age.set_civ_trait_sd(NULL);
+    m_tech_age.set_civic_type_sd(NULL);
+    m_tech_age.set_civic_sd(NULL);
     m_tech_age.set_resource_sd(NULL);
     m_tech_age.set_res_dist_sd(NULL);
     m_tech_age.set_res_type_sd(NULL);
@@ -1593,6 +1915,7 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_tech_age.set_tech_sd(NULL);
     m_tech_age.set_unit_action_sd(NULL);
     m_tech_age.set_unit_role_sd(NULL);
+    m_tech_age.set_city_role_sd(NULL);
     m_tech_age.set_unit_type_sd(NULL);
     m_tech_age.set_unit_domain_sd(NULL);
     m_tech_age.set_unit_level_sd(NULL);
@@ -1615,6 +1938,8 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_tech.set_city_job_sd(NULL);
     m_tech.set_civ_sd(NULL);
     m_tech.set_civ_trait_sd(NULL);
+    m_tech.set_civic_type_sd(NULL);
+    m_tech.set_civic_sd(NULL);
     m_tech.set_resource_sd(NULL);
     m_tech.set_res_dist_sd(NULL);
     m_tech.set_res_type_sd(NULL);
@@ -1624,6 +1949,7 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_tech.set_tech_sd(NULL);
     m_tech.set_unit_action_sd(NULL);
     m_tech.set_unit_role_sd(NULL);
+    m_tech.set_city_role_sd(NULL);
     m_tech.set_unit_type_sd(NULL);
     m_tech.set_unit_domain_sd(NULL);
     m_tech.set_unit_level_sd(NULL);
@@ -1646,6 +1972,8 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_unit_action.set_city_job_sd(NULL);
     m_unit_action.set_civ_sd(NULL);
     m_unit_action.set_civ_trait_sd(NULL);
+    m_unit_action.set_civic_type_sd(NULL);
+    m_unit_action.set_civic_sd(NULL);
     m_unit_action.set_resource_sd(NULL);
     m_unit_action.set_res_dist_sd(NULL);
     m_unit_action.set_res_type_sd(NULL);
@@ -1655,6 +1983,7 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_unit_action.set_tech_sd(NULL);
     m_unit_action.set_unit_action_sd(NULL);
     m_unit_action.set_unit_role_sd(NULL);
+    m_unit_action.set_city_role_sd(NULL);
     m_unit_action.set_unit_type_sd(NULL);
     m_unit_action.set_unit_domain_sd(NULL);
     m_unit_action.set_unit_level_sd(NULL);
@@ -1677,6 +2006,8 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_unit_role.set_city_job_sd(NULL);
     m_unit_role.set_civ_sd(NULL);
     m_unit_role.set_civ_trait_sd(NULL);
+    m_unit_role.set_civic_type_sd(NULL);
+    m_unit_role.set_civic_sd(NULL);
     m_unit_role.set_resource_sd(NULL);
     m_unit_role.set_res_dist_sd(NULL);
     m_unit_role.set_res_type_sd(NULL);
@@ -1686,6 +2017,7 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_unit_role.set_tech_sd(NULL);
     m_unit_role.set_unit_action_sd(NULL);
     m_unit_role.set_unit_role_sd(NULL);
+    m_unit_role.set_city_role_sd(NULL);
     m_unit_role.set_unit_type_sd(NULL);
     m_unit_role.set_unit_domain_sd(NULL);
     m_unit_role.set_unit_level_sd(NULL);
@@ -1701,6 +2033,40 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_unit_role.set_worker_job_imp_sd(NULL);
     m_unit_role.set_tile_yield_type_sd(NULL);
     m_unit_role.set_improvement_yield_sd(NULL);
+    m_city_role.set_building_sd(NULL);
+    m_city_role.set_toggle_city_sd(NULL);
+    m_city_role.set_toggle_civ_sd(NULL);
+    m_city_role.set_toggle_global_sd(NULL);
+    m_city_role.set_city_job_sd(NULL);
+    m_city_role.set_civ_sd(NULL);
+    m_city_role.set_civ_trait_sd(NULL);
+    m_city_role.set_civic_type_sd(NULL);
+    m_city_role.set_civic_sd(NULL);
+    m_city_role.set_resource_sd(NULL);
+    m_city_role.set_res_dist_sd(NULL);
+    m_city_role.set_res_type_sd(NULL);
+    m_city_role.set_small_wonder_sd(NULL);
+    m_city_role.set_tech_era_sd(NULL);
+    m_city_role.set_tech_age_sd(NULL);
+    m_city_role.set_tech_sd(NULL);
+    m_city_role.set_unit_action_sd(NULL);
+    m_city_role.set_unit_role_sd(NULL);
+    m_city_role.set_city_role_sd(NULL);
+    m_city_role.set_unit_type_sd(NULL);
+    m_city_role.set_unit_domain_sd(NULL);
+    m_city_role.set_unit_level_sd(NULL);
+    m_city_role.set_unit_sd(NULL);
+    m_city_role.set_wonder_sd(NULL);
+    m_city_role.set_map_overlay_sd(NULL);
+    m_city_role.set_map_attribute_sd(NULL);
+    m_city_role.set_map_terrain_sd(NULL);
+    m_city_role.set_map_climate_sd(NULL);
+    m_city_role.set_worker_job_target_sd(NULL);
+    m_city_role.set_worker_job_type_sd(NULL);
+    m_city_role.set_worker_job_sd(NULL);
+    m_city_role.set_worker_job_imp_sd(NULL);
+    m_city_role.set_tile_yield_type_sd(NULL);
+    m_city_role.set_improvement_yield_sd(NULL);
     m_unit_type.set_building_sd(NULL);
     m_unit_type.set_toggle_city_sd(NULL);
     m_unit_type.set_toggle_civ_sd(NULL);
@@ -1708,6 +2074,8 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_unit_type.set_city_job_sd(NULL);
     m_unit_type.set_civ_sd(NULL);
     m_unit_type.set_civ_trait_sd(NULL);
+    m_unit_type.set_civic_type_sd(NULL);
+    m_unit_type.set_civic_sd(NULL);
     m_unit_type.set_resource_sd(NULL);
     m_unit_type.set_res_dist_sd(NULL);
     m_unit_type.set_res_type_sd(NULL);
@@ -1717,6 +2085,7 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_unit_type.set_tech_sd(NULL);
     m_unit_type.set_unit_action_sd(NULL);
     m_unit_type.set_unit_role_sd(NULL);
+    m_unit_type.set_city_role_sd(NULL);
     m_unit_type.set_unit_type_sd(NULL);
     m_unit_type.set_unit_domain_sd(NULL);
     m_unit_type.set_unit_level_sd(NULL);
@@ -1739,6 +2108,8 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_unit_domain.set_city_job_sd(NULL);
     m_unit_domain.set_civ_sd(NULL);
     m_unit_domain.set_civ_trait_sd(NULL);
+    m_unit_domain.set_civic_type_sd(NULL);
+    m_unit_domain.set_civic_sd(NULL);
     m_unit_domain.set_resource_sd(NULL);
     m_unit_domain.set_res_dist_sd(NULL);
     m_unit_domain.set_res_type_sd(NULL);
@@ -1748,6 +2119,7 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_unit_domain.set_tech_sd(NULL);
     m_unit_domain.set_unit_action_sd(NULL);
     m_unit_domain.set_unit_role_sd(NULL);
+    m_unit_domain.set_city_role_sd(NULL);
     m_unit_domain.set_unit_type_sd(NULL);
     m_unit_domain.set_unit_domain_sd(NULL);
     m_unit_domain.set_unit_level_sd(NULL);
@@ -1770,6 +2142,8 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_unit_level.set_city_job_sd(NULL);
     m_unit_level.set_civ_sd(NULL);
     m_unit_level.set_civ_trait_sd(NULL);
+    m_unit_level.set_civic_type_sd(NULL);
+    m_unit_level.set_civic_sd(NULL);
     m_unit_level.set_resource_sd(NULL);
     m_unit_level.set_res_dist_sd(NULL);
     m_unit_level.set_res_type_sd(NULL);
@@ -1779,6 +2153,7 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_unit_level.set_tech_sd(NULL);
     m_unit_level.set_unit_action_sd(NULL);
     m_unit_level.set_unit_role_sd(NULL);
+    m_unit_level.set_city_role_sd(NULL);
     m_unit_level.set_unit_type_sd(NULL);
     m_unit_level.set_unit_domain_sd(NULL);
     m_unit_level.set_unit_level_sd(NULL);
@@ -1801,6 +2176,8 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_unit.set_city_job_sd(NULL);
     m_unit.set_civ_sd(NULL);
     m_unit.set_civ_trait_sd(NULL);
+    m_unit.set_civic_type_sd(NULL);
+    m_unit.set_civic_sd(NULL);
     m_unit.set_resource_sd(NULL);
     m_unit.set_res_dist_sd(NULL);
     m_unit.set_res_type_sd(NULL);
@@ -1810,6 +2187,7 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_unit.set_tech_sd(NULL);
     m_unit.set_unit_action_sd(NULL);
     m_unit.set_unit_role_sd(NULL);
+    m_unit.set_city_role_sd(NULL);
     m_unit.set_unit_type_sd(NULL);
     m_unit.set_unit_domain_sd(NULL);
     m_unit.set_unit_level_sd(NULL);
@@ -1832,6 +2210,8 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_wonder.set_city_job_sd(NULL);
     m_wonder.set_civ_sd(NULL);
     m_wonder.set_civ_trait_sd(NULL);
+    m_wonder.set_civic_type_sd(NULL);
+    m_wonder.set_civic_sd(NULL);
     m_wonder.set_resource_sd(NULL);
     m_wonder.set_res_dist_sd(NULL);
     m_wonder.set_res_type_sd(NULL);
@@ -1841,6 +2221,7 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_wonder.set_tech_sd(NULL);
     m_wonder.set_unit_action_sd(NULL);
     m_wonder.set_unit_role_sd(NULL);
+    m_wonder.set_city_role_sd(NULL);
     m_wonder.set_unit_type_sd(NULL);
     m_wonder.set_unit_domain_sd(NULL);
     m_wonder.set_unit_level_sd(NULL);
@@ -1863,6 +2244,8 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_map_overlay.set_city_job_sd(NULL);
     m_map_overlay.set_civ_sd(NULL);
     m_map_overlay.set_civ_trait_sd(NULL);
+    m_map_overlay.set_civic_type_sd(NULL);
+    m_map_overlay.set_civic_sd(NULL);
     m_map_overlay.set_resource_sd(NULL);
     m_map_overlay.set_res_dist_sd(NULL);
     m_map_overlay.set_res_type_sd(NULL);
@@ -1872,6 +2255,7 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_map_overlay.set_tech_sd(NULL);
     m_map_overlay.set_unit_action_sd(NULL);
     m_map_overlay.set_unit_role_sd(NULL);
+    m_map_overlay.set_city_role_sd(NULL);
     m_map_overlay.set_unit_type_sd(NULL);
     m_map_overlay.set_unit_domain_sd(NULL);
     m_map_overlay.set_unit_level_sd(NULL);
@@ -1894,6 +2278,8 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_map_attribute.set_city_job_sd(NULL);
     m_map_attribute.set_civ_sd(NULL);
     m_map_attribute.set_civ_trait_sd(NULL);
+    m_map_attribute.set_civic_type_sd(NULL);
+    m_map_attribute.set_civic_sd(NULL);
     m_map_attribute.set_resource_sd(NULL);
     m_map_attribute.set_res_dist_sd(NULL);
     m_map_attribute.set_res_type_sd(NULL);
@@ -1903,6 +2289,7 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_map_attribute.set_tech_sd(NULL);
     m_map_attribute.set_unit_action_sd(NULL);
     m_map_attribute.set_unit_role_sd(NULL);
+    m_map_attribute.set_city_role_sd(NULL);
     m_map_attribute.set_unit_type_sd(NULL);
     m_map_attribute.set_unit_domain_sd(NULL);
     m_map_attribute.set_unit_level_sd(NULL);
@@ -1925,6 +2312,8 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_map_terrain.set_city_job_sd(NULL);
     m_map_terrain.set_civ_sd(NULL);
     m_map_terrain.set_civ_trait_sd(NULL);
+    m_map_terrain.set_civic_type_sd(NULL);
+    m_map_terrain.set_civic_sd(NULL);
     m_map_terrain.set_resource_sd(NULL);
     m_map_terrain.set_res_dist_sd(NULL);
     m_map_terrain.set_res_type_sd(NULL);
@@ -1934,6 +2323,7 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_map_terrain.set_tech_sd(NULL);
     m_map_terrain.set_unit_action_sd(NULL);
     m_map_terrain.set_unit_role_sd(NULL);
+    m_map_terrain.set_city_role_sd(NULL);
     m_map_terrain.set_unit_type_sd(NULL);
     m_map_terrain.set_unit_domain_sd(NULL);
     m_map_terrain.set_unit_level_sd(NULL);
@@ -1956,6 +2346,8 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_map_climate.set_city_job_sd(NULL);
     m_map_climate.set_civ_sd(NULL);
     m_map_climate.set_civ_trait_sd(NULL);
+    m_map_climate.set_civic_type_sd(NULL);
+    m_map_climate.set_civic_sd(NULL);
     m_map_climate.set_resource_sd(NULL);
     m_map_climate.set_res_dist_sd(NULL);
     m_map_climate.set_res_type_sd(NULL);
@@ -1965,6 +2357,7 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_map_climate.set_tech_sd(NULL);
     m_map_climate.set_unit_action_sd(NULL);
     m_map_climate.set_unit_role_sd(NULL);
+    m_map_climate.set_city_role_sd(NULL);
     m_map_climate.set_unit_type_sd(NULL);
     m_map_climate.set_unit_domain_sd(NULL);
     m_map_climate.set_unit_level_sd(NULL);
@@ -1987,6 +2380,8 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_worker_job_target.set_city_job_sd(NULL);
     m_worker_job_target.set_civ_sd(NULL);
     m_worker_job_target.set_civ_trait_sd(NULL);
+    m_worker_job_target.set_civic_type_sd(NULL);
+    m_worker_job_target.set_civic_sd(NULL);
     m_worker_job_target.set_resource_sd(NULL);
     m_worker_job_target.set_res_dist_sd(NULL);
     m_worker_job_target.set_res_type_sd(NULL);
@@ -1996,6 +2391,7 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_worker_job_target.set_tech_sd(NULL);
     m_worker_job_target.set_unit_action_sd(NULL);
     m_worker_job_target.set_unit_role_sd(NULL);
+    m_worker_job_target.set_city_role_sd(NULL);
     m_worker_job_target.set_unit_type_sd(NULL);
     m_worker_job_target.set_unit_domain_sd(NULL);
     m_worker_job_target.set_unit_level_sd(NULL);
@@ -2018,6 +2414,8 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_worker_job_type.set_city_job_sd(NULL);
     m_worker_job_type.set_civ_sd(NULL);
     m_worker_job_type.set_civ_trait_sd(NULL);
+    m_worker_job_type.set_civic_type_sd(NULL);
+    m_worker_job_type.set_civic_sd(NULL);
     m_worker_job_type.set_resource_sd(NULL);
     m_worker_job_type.set_res_dist_sd(NULL);
     m_worker_job_type.set_res_type_sd(NULL);
@@ -2027,6 +2425,7 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_worker_job_type.set_tech_sd(NULL);
     m_worker_job_type.set_unit_action_sd(NULL);
     m_worker_job_type.set_unit_role_sd(NULL);
+    m_worker_job_type.set_city_role_sd(NULL);
     m_worker_job_type.set_unit_type_sd(NULL);
     m_worker_job_type.set_unit_domain_sd(NULL);
     m_worker_job_type.set_unit_level_sd(NULL);
@@ -2049,6 +2448,8 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_worker_job.set_city_job_sd(NULL);
     m_worker_job.set_civ_sd(NULL);
     m_worker_job.set_civ_trait_sd(NULL);
+    m_worker_job.set_civic_type_sd(NULL);
+    m_worker_job.set_civic_sd(NULL);
     m_worker_job.set_resource_sd(NULL);
     m_worker_job.set_res_dist_sd(NULL);
     m_worker_job.set_res_type_sd(NULL);
@@ -2058,6 +2459,7 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_worker_job.set_tech_sd(NULL);
     m_worker_job.set_unit_action_sd(NULL);
     m_worker_job.set_unit_role_sd(NULL);
+    m_worker_job.set_city_role_sd(NULL);
     m_worker_job.set_unit_type_sd(NULL);
     m_worker_job.set_unit_domain_sd(NULL);
     m_worker_job.set_unit_level_sd(NULL);
@@ -2080,6 +2482,8 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_worker_job_imp.set_city_job_sd(NULL);
     m_worker_job_imp.set_civ_sd(NULL);
     m_worker_job_imp.set_civ_trait_sd(NULL);
+    m_worker_job_imp.set_civic_type_sd(NULL);
+    m_worker_job_imp.set_civic_sd(NULL);
     m_worker_job_imp.set_resource_sd(NULL);
     m_worker_job_imp.set_res_dist_sd(NULL);
     m_worker_job_imp.set_res_type_sd(NULL);
@@ -2089,6 +2493,7 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_worker_job_imp.set_tech_sd(NULL);
     m_worker_job_imp.set_unit_action_sd(NULL);
     m_worker_job_imp.set_unit_role_sd(NULL);
+    m_worker_job_imp.set_city_role_sd(NULL);
     m_worker_job_imp.set_unit_type_sd(NULL);
     m_worker_job_imp.set_unit_domain_sd(NULL);
     m_worker_job_imp.set_unit_level_sd(NULL);
@@ -2111,6 +2516,8 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_tile_yield_type.set_city_job_sd(NULL);
     m_tile_yield_type.set_civ_sd(NULL);
     m_tile_yield_type.set_civ_trait_sd(NULL);
+    m_tile_yield_type.set_civic_type_sd(NULL);
+    m_tile_yield_type.set_civic_sd(NULL);
     m_tile_yield_type.set_resource_sd(NULL);
     m_tile_yield_type.set_res_dist_sd(NULL);
     m_tile_yield_type.set_res_type_sd(NULL);
@@ -2120,6 +2527,7 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_tile_yield_type.set_tech_sd(NULL);
     m_tile_yield_type.set_unit_action_sd(NULL);
     m_tile_yield_type.set_unit_role_sd(NULL);
+    m_tile_yield_type.set_city_role_sd(NULL);
     m_tile_yield_type.set_unit_type_sd(NULL);
     m_tile_yield_type.set_unit_domain_sd(NULL);
     m_tile_yield_type.set_unit_level_sd(NULL);
@@ -2142,6 +2550,8 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_improvement_yield.set_city_job_sd(NULL);
     m_improvement_yield.set_civ_sd(NULL);
     m_improvement_yield.set_civ_trait_sd(NULL);
+    m_improvement_yield.set_civic_type_sd(NULL);
+    m_improvement_yield.set_civic_sd(NULL);
     m_improvement_yield.set_resource_sd(NULL);
     m_improvement_yield.set_res_dist_sd(NULL);
     m_improvement_yield.set_res_type_sd(NULL);
@@ -2151,6 +2561,7 @@ void ParserTestManager::print_all (const RuntimeStatics& statics) {
     m_improvement_yield.set_tech_sd(NULL);
     m_improvement_yield.set_unit_action_sd(NULL);
     m_improvement_yield.set_unit_role_sd(NULL);
+    m_improvement_yield.set_city_role_sd(NULL);
     m_improvement_yield.set_unit_type_sd(NULL);
     m_improvement_yield.set_unit_domain_sd(NULL);
     m_improvement_yield.set_unit_level_sd(NULL);

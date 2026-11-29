@@ -34,6 +34,7 @@ class StaticParsingManager;
 #include "tech_static_data.h"
 #include "unit_action_static_data.h"
 #include "unit_role_static_data.h"
+#include "city_role_static_data.h"
 #include "unit_type_static_data.h"
 #include "unit_domain_static_data.h"
 #include "unit_level_static_data.h"
@@ -144,6 +145,10 @@ public:
     UnitRoleStaticData& unit_role ();
 
     const UnitRoleStaticData& unit_role () const;
+
+    CityRoleStaticData& city_role ();
+
+    const CityRoleStaticData& city_role () const;
 
     UnitTypeStaticData& unit_type ();
 
@@ -273,6 +278,7 @@ private:
     TechStaticData m_tech;
     UnitActionStaticData m_unit_action;
     UnitRoleStaticData m_unit_role;
+    CityRoleStaticData m_city_role;
     UnitTypeStaticData m_unit_type;
     UnitDomainStaticData m_unit_domain;
     UnitLevelStaticData m_unit_level;

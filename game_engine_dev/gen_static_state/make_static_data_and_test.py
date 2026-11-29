@@ -37,6 +37,7 @@ if __name__ == "__main__":
     specs.append(("tech", "Tech", std_members + "ItemEffectsStruct effects; u32 cost; u16 tier;", "cost", "tier"))
     specs.append(("unit_action", "UnitAction", "", "None", "None"))
     specs.append(("unit_role", "UnitRole", "CombatModList mods;", "None", "None"))
+    specs.append(("city_role", "CityRole", "u16 count; BoosterTypeList boosters;", "count", "boosters.m_n"))
     specs.append(("unit_type", "UnitType", "", "None", "None"))
     specs.append(("unit_domain", "UnitDomain", "", "None", "None"))
     specs.append(("unit_level", "UnitLevel", "u16 up_prob; u16 mvt_boost; u16 dmg_pts;", "up_prob", "mvt_boost"))

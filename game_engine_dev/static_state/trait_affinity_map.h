@@ -15,9 +15,11 @@
 //================================================================================================================================
 
 struct TraitAffinityRowStruct {
-    u16 m_base;
-    u8 m_trait_n;
-    u16 m_traits[TRAIT_AFFINITY_ROW_TRAIT_MAX];
+    u16 m_base; // weight(All, N)
+    u16 m_lucky; // weight(Lucky, N); flat add for lucky-seat orderings only
+    u8 m_trait_n; // Non-All weight entry count
+    u16 m_traits[TRAIT_AFFINITY_ROW_TRAIT_MAX]; // CivTrait idxs from weight(Trait, *)
+    u16 m_trait_w[TRAIT_AFFINITY_ROW_TRAIT_MAX]; // Parallel weight(Trait, N) values
 };
 
 //================================================================================================================================

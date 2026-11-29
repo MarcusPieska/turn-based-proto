@@ -52,13 +52,13 @@ void JobAssigner::clear (u16 city_idx) {
     }
 }
 
-u16 JobAssigner::assign_one (u16 city_idx, u16 trait_idx, const EffectCtx& ctx, const RuntimeStatics& st) {
+u16 JobAssigner::assign_one (u16 city_idx, u16 trait_idx, const EffectCtx& ctx, const RuntimeStatics& st, bool lucky) {
     if (!JobCountArray::ready() || !CityJobTraitOrderings::ready()) {
         return U16_KEY_NULL;
     }
     const u16 ord_n = CityJobTraitOrderings::job_n();
     for (u16 s = 0; s < ord_n; ++s) {
-        const u16 job_id = CityJobTraitOrderings::at(trait_idx, s);
+        const u16 job_id = CityJobTraitOrderings::at(trait_idx, s, lucky);
         if (s_room(city_idx, job_id, ctx, st) == 0) {
             continue;
         }
@@ -69,11 +69,11 @@ u16 JobAssigner::assign_one (u16 city_idx, u16 trait_idx, const EffectCtx& ctx, 
     return U16_KEY_NULL;
 }
 
-u16 JobAssigner::fill (u16 city_idx, u16 trait_idx, u16 pop_limit, const EffectCtx& ctx, const RuntimeStatics& st) {
+u16 JobAssigner::fill (u16 city_idx, u16 trait_idx, u16 pop_limit, const EffectCtx& ctx, const RuntimeStatics& st, bool lucky) {
     clear(city_idx);
     u16 n = 0;
     while (n < pop_limit) {
-        if (assign_one(city_idx, trait_idx, ctx, st) == U16_KEY_NULL) {
+        if (assign_one(city_idx, trait_idx, ctx, st, lucky) == U16_KEY_NULL) {
             break;
         }
         ++n;

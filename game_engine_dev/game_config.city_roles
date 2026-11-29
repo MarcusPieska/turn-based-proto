@@ -1,0 +1,4 @@
+Army Muster                    :  1 : UNIT_TRAINING_DAILY : UPGRADE_COST : PRODUCTION
+Commercial Capital             :  1 : COMMERCE : PRODUCTION
+Population Center              :  1 : SANITATION : CULTURE : PRODUCTION
+Learning Center                :  1 : SCIENCE : SANITATION : CULTURE : PRODUCTION

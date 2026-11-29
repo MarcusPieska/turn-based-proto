@@ -40,6 +40,7 @@
 #include "tech_static_data.h"
 #include "unit_action_static_data.h"
 #include "unit_role_static_data.h"
+#include "city_role_static_data.h"
 #include "unit_type_static_data.h"
 #include "unit_domain_static_data.h"
 #include "unit_level_static_data.h"
@@ -87,6 +88,7 @@ public:
     void set_tech_sd (const TechStaticData* sd);
     void set_unit_action_sd (const UnitActionStaticData* sd);
     void set_unit_role_sd (const UnitRoleStaticData* sd);
+    void set_city_role_sd (const CityRoleStaticData* sd);
     void set_unit_type_sd (const UnitTypeStaticData* sd);
     void set_unit_domain_sd (const UnitDomainStaticData* sd);
     void set_unit_level_sd (const UnitLevelStaticData* sd);
@@ -127,6 +129,7 @@ private:
     const TechStaticData* m_tech_sd;
     const UnitActionStaticData* m_unit_action_sd;
     const UnitRoleStaticData* m_unit_role_sd;
+    const CityRoleStaticData* m_city_role_sd;
     const UnitTypeStaticData* m_unit_type_sd;
     const UnitDomainStaticData* m_unit_domain_sd;
     const UnitLevelStaticData* m_unit_level_sd;
@@ -161,6 +164,7 @@ private:
     const DataParserBase* m_tech_psr;
     const DataParserBase* m_unit_action_psr;
     const DataParserBase* m_unit_role_psr;
+    const DataParserBase* m_city_role_psr;
     const DataParserBase* m_unit_type_psr;
     const DataParserBase* m_unit_domain_psr;
     const DataParserBase* m_unit_level_psr;
@@ -197,6 +201,7 @@ private:
     static u16 st_tech_n2i (cstr name);
     static u16 st_unit_action_n2i (cstr name);
     static u16 st_unit_role_n2i (cstr name);
+    static u16 st_city_role_n2i (cstr name);
     static u16 st_unit_type_n2i (cstr name);
     static u16 st_unit_domain_n2i (cstr name);
     static u16 st_unit_level_n2i (cstr name);

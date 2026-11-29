@@ -10,6 +10,7 @@
 #include "civ_trait_enum.h"
 #include "civic_adopt_helper.h"
 #include "game_state.h"
+#include "small_wonder_planner.h"
 #include "general_assessor.h"
 #include "runtime_statics.h"
 #include "tech_static_data.h"
@@ -90,7 +91,7 @@ static void pick_target (PlayerState& ps, const RuntimeStatics& st) {
 
     const CivTrait trait = static_cast<CivTrait>(civ_row.traits.indices[0]);
     GAME_EXPECT(TechTraitOrderings::ready(), "ResearchTurnHandler pick_target orderings");
-    const u16 pick = TechTraitOrderings::pick(available, static_cast<u16>(trait));
+    const u16 pick = TechTraitOrderings::pick(available, static_cast<u16>(trait), ps.m_lucky != 0u);
     if (pick == U16_KEY_NULL) {
         return;
     }
@@ -135,6 +136,7 @@ static void finish_ready (GameState& state, u16 player) {
         LOG_PLAYER_TECH_DISCOVER::LOG(player, tgt);
         ps.m_tech_just_researched = 1;
         ps.m_current_research_target_idx = U16_KEY_NULL;
+        SmallWonderPlanner::on_tech(state, player, tgt);
         CivicAdoptHelper::fill(state, player);
     }
 }

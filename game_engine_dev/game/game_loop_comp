@@ -43,6 +43,7 @@ INC="-I.. \
      -I../ai_pathing/walk_cities \
      -I../ai_pathing/walk_target \
      -I../ai_proc \
+     -I../log_dbg \
      -Ilucky_seats"
 CXXFLAGS="-std=c++17 -Wall -Wextra"
 
@@ -133,8 +134,9 @@ g++ $CXXFLAGS $INC -c ../events_war_mng/war_events.cpp -o war_events.o
 g++ $CXXFLAGS $INC -c game_loop.cpp -o game_loop.o
 g++ $CXXFLAGS $INC -c unit_turn_handler.cpp -o unit_turn_handler.o
 g++ $CXXFLAGS $INC -c game_setup.cpp -o game_setup.o
-g++ $CXXFLAGS $INC -c building_trait_attribution.cpp -o building_trait_attribution.o
 g++ $CXXFLAGS $INC -c civ_trait_affinity.cpp -o civ_trait_affinity.o
+g++ $CXXFLAGS $INC -c trait_aff_score.cpp -o trait_aff_score.o
+g++ $CXXFLAGS $INC -c building_trait_attribution.cpp -o building_trait_attribution.o
 g++ $CXXFLAGS $INC -c building_trait_orderings.cpp -o building_trait_orderings.o
 g++ $CXXFLAGS $INC -c city_job_trait_attribution.cpp -o city_job_trait_attribution.o
 g++ $CXXFLAGS $INC -c city_job_trait_orderings.cpp -o city_job_trait_orderings.o
@@ -142,12 +144,18 @@ g++ $CXXFLAGS $INC -c tech_trait_attribution.cpp -o tech_trait_attribution.o
 g++ $CXXFLAGS $INC -c tech_trait_orderings.cpp -o tech_trait_orderings.o
 g++ $CXXFLAGS $INC -c civic_trait_attribution.cpp -o civic_trait_attribution.o
 g++ $CXXFLAGS $INC -c civic_trait_orderings.cpp -o civic_trait_orderings.o
+g++ $CXXFLAGS $INC -c city_role_trait_attribution.cpp -o city_role_trait_attribution.o
+g++ $CXXFLAGS $INC -c city_role_trait_orderings.cpp -o city_role_trait_orderings.o
+g++ $CXXFLAGS $INC -c city_role_small_wonder_map.cpp -o city_role_small_wonder_map.o
+g++ $CXXFLAGS $INC -c city_role_assigner.cpp -o city_role_assigner.o
+g++ $CXXFLAGS $INC -c small_wonder_planner.cpp -o small_wonder_planner.o
 g++ $CXXFLAGS $INC -c civic_adopt_helper.cpp -o civic_adopt_helper.o
 g++ $CXXFLAGS $INC -c tech_age_mng.cpp -o tech_age_mng.o
 g++ $CXXFLAGS $INC -c ../city/city_tile_manager.cpp -o city_tile_manager.o
 g++ $CXXFLAGS $INC -c ../city/circular_tile_areas.cpp -o circular_tile_areas.o
 g++ $CXXFLAGS $INC -c ../city/city_blocking_mask.cpp -o city_blocking_mask.o
 g++ $CXXFLAGS $INC -c ../city/city_border.cpp -o city_border.o
+g++ $CXXFLAGS $INC -c flood_border_claim.cpp -o flood_border_claim.o
 g++ $CXXFLAGS $INC -c ../simple_map_gen/perlin_noise.cpp -o perlin_noise.o
 g++ $CXXFLAGS $INC -c ../simple_map_gen/generator_constants.cpp -o generator_constants.o
 g++ $CXXFLAGS $INC -DWB_TRACE_DB -c ../misc/whiteboard_mng.cpp -o whiteboard_mng.o
@@ -339,11 +347,12 @@ g++ $CXXFLAGS -o game_loop_tester \
     war_events.o \
     game_loop.o \
     unit_turn_handler.o \
-    game_setup.o building_trait_attribution.o civ_trait_affinity.o building_trait_orderings.o city_job_trait_attribution.o city_job_trait_orderings.o tech_trait_attribution.o tech_trait_orderings.o civic_trait_attribution.o civic_trait_orderings.o civic_adopt_helper.o tech_age_mng.o \
+    game_setup.o civ_trait_affinity.o trait_aff_score.o building_trait_attribution.o building_trait_orderings.o city_job_trait_attribution.o city_job_trait_orderings.o tech_trait_attribution.o tech_trait_orderings.o civic_trait_attribution.o civic_trait_orderings.o city_role_trait_attribution.o city_role_trait_orderings.o city_role_small_wonder_map.o city_role_assigner.o small_wonder_planner.o civic_adopt_helper.o tech_age_mng.o \
     city_tile_manager.o \
     circular_tile_areas.o \
     city_blocking_mask.o \
     city_border.o \
+    flood_border_claim.o \
     perlin_noise.o \
     generator_constants.o \
     whiteboard_mng.o \
@@ -439,9 +448,13 @@ g++ $CXXFLAGS -o game_loop_tester \
     -Wl,-rpath,'$ORIGIN/../log_dbg' \
     -Wl,--allow-shlib-undefined
 
-echo "--- running game_loop_tester $* ---"
-./game_loop_tester "$@"
-echo "--- done ---"
+if [ "${COMPILE_ONLY:-0}" = "1" ]; then
+    echo "--- compile-only; skip game_loop_tester ---"
+else
+    echo "--- running game_loop_tester $* ---"
+    ./game_loop_tester "$@"
+    echo "--- done ---"
+fi
 
 rm -f runtime_static_loader.o map_terrain_validate.o map_terrain_data.o map_loader.o \
     starting_point_generator.o runtime_trace_dbg.o map_bit_overlay.o \
@@ -463,7 +476,7 @@ rm -f runtime_static_loader.o map_terrain_validate.o map_terrain_data.o map_load
     city_culture_booster_register.o local_culture_booster_register.o \
     local_sanitation_booster_register.o city_sanitation_booster_register.o civ_sanitation_booster_register.o \
     city_array.o civ_spawner.o game_loop_cache.o game_io.o simple_dyn_state_io.o derived_statics_io.o mvt_pts_boost_mng.o event_scheduler.o event_scheduler_world.o settler_events.o worker_events.o muster_grad_ev.o front_pipe_ev.o group_mp_refill.o resolve_path_stall.o circum_path_stall.o path_walk_ev.o path_to_muster.o capital_to_front.o fight_pipe_ev.o fight_events.o war_events.o game_loop.o unit_turn_handler.o \
-    game_setup.o building_trait_attribution.o civ_trait_affinity.o building_trait_orderings.o city_job_trait_attribution.o city_job_trait_orderings.o tech_trait_attribution.o tech_trait_orderings.o civic_trait_attribution.o civic_trait_orderings.o civic_adopt_helper.o tech_age_mng.o city_tile_manager.o circular_tile_areas.o city_blocking_mask.o city_border.o \
+    game_setup.o civ_trait_affinity.o trait_aff_score.o building_trait_attribution.o building_trait_orderings.o city_job_trait_attribution.o city_job_trait_orderings.o tech_trait_attribution.o tech_trait_orderings.o civic_trait_attribution.o civic_trait_orderings.o city_role_trait_attribution.o city_role_trait_orderings.o city_role_small_wonder_map.o city_role_assigner.o small_wonder_planner.o civic_adopt_helper.o tech_age_mng.o city_tile_manager.o circular_tile_areas.o city_blocking_mask.o city_border.o flood_border_claim.o \
     perlin_noise.o generator_constants.o whiteboard_mng.o profile_time_opt.o \
     settle_rules.o settler_mission_manager.o gen_settlement_order.o gen_settlement_targets.o \
     gen_mtn_passes.o gen_walkable_sectors.o gen_bottleneck_markers.o gen_bottleneck_forts.o gen_ai_helpers.o \

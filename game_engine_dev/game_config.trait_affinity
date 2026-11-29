@@ -1,39 +1,39 @@
-SCIENCE                 : 1 : Scientific
+SCIENCE                 : weight(All, 0) : weight(Scientific, 4)
 
-CULTURE                 : 2 : Religious : Scientific
-HAPPINESS               : 2 : Religious
-RELIGION                : 1 : Religious
+CULTURE                 : weight(All, 0) : weight(Religious, 4) : weight(Scientific, 4)
+HAPPINESS               : weight(All, 0) : weight(Religious, 4)
+RELIGION                : weight(All, 0) : weight(Religious, 4)
 
-COMMERCE                : 1 : Commercial
-SEA_TRADE               : 0 : Commercial : Expansionist
-RESOURCE                : 2 : Commercial : Industrious
-CIV_NAVAL_UNIT_SUPPORT  : 2 : Commercial
-CITY_NAVAL_UNIT_SUPPORT : 6 : Commercial
+COMMERCE                : weight(All, 0) : weight(Commercial, 8)
+SEA_TRADE               : weight(All, 0) : weight(Commercial, 4) : weight(Expansionist, 4)
+RESOURCE                : weight(All, 0) : weight(Commercial, 4) : weight(Industrious, 4)
+CIV_NAVAL_UNIT_SUPPORT  : weight(All, 0) : weight(Commercial, 4)
+CITY_NAVAL_UNIT_SUPPORT : weight(All, 0) : weight(Commercial, 6)
 
-PRODUCTION              : 0 : Industrious
-POLLUTION               : 0 : Industrious
-WORKER_DRAFT            : 0 : Industrious
+PRODUCTION              : weight(All, 0) : weight(Lucky, 2) : weight(Industrious, 6)
+POLLUTION               : weight(All, 0) : weight(Industrious, 4)
+WORKER_DRAFT            : weight(All, 0) : weight(Industrious, 4)
 
-FOOD                    : 1 : Agricultural
-POP_GROWTH              : 0 : Agricultural
-SANITATION              : 1 : Agricultural
+FOOD                    : weight(All, 0) : weight(Lucky, 2) : weight(Agricultural, 4)
+POP_GROWTH              : weight(All, 0) : weight(Lucky, 2) : weight(Agricultural, 4)
+SANITATION              : weight(All, 0) : weight(Agricultural, 8)
 
-DEFENSE                 : 4 : Militaristic
-AIR_DEFENSE             : 0 : Militaristic
-NUKE_DEFENSE            : 0 : Militaristic
-SHIP_DEFENSE            : 0 : Militaristic
-SHIP_TRAINING           : 0 : Militaristic
-UNIT_EXP                : 0 : Militaristic
-UPGRADE_COST            : 0 : Militaristic
-WAR_WEAR                : 0 : Militaristic
-CIV_LAND_UNIT_SUPPORT   : 2 : Militaristic
-CITY_LAND_UNIT_SUPPORT  : 6 : Militaristic
-UNIT_LEVEL_DEFAULT      : 0 : Militaristic
-UNIT_TRAINING_MAX       : 0 : Militaristic
-UNIT_TRAINING_DAILY     : 0 : Militaristic
+DEFENSE                 : weight(All, 0) : weight(Militaristic, 4)
+AIR_DEFENSE             : weight(All, 0) : weight(Militaristic, 4)
+NUKE_DEFENSE            : weight(All, 0) : weight(Militaristic, 4)
+SHIP_DEFENSE            : weight(All, 0) : weight(Militaristic, 4)
+SHIP_TRAINING           : weight(All, 0) : weight(Militaristic, 4)
+UNIT_EXP                : weight(All, 0) : weight(Militaristic, 4)
+UPGRADE_COST            : weight(All, 0) : weight(Lucky, 2) : weight(Militaristic, 8)
+WAR_WEAR                : weight(All, 0) : weight(Militaristic, 4)
+CIV_LAND_UNIT_SUPPORT   : weight(All, 0) : weight(Militaristic, 4)
+CITY_LAND_UNIT_SUPPORT  : weight(All, 0) : weight(Lucky, 2) : weight(Militaristic, 6)
+UNIT_LEVEL_DEFAULT      : weight(All, 0) : weight(Lucky, 2) : weight(Militaristic, 4)
+UNIT_TRAINING_MAX       : weight(All, 0) : weight(Lucky, 2) : weight(Militaristic, 4)
+UNIT_TRAINING_DAILY     : weight(All, 0) : weight(Lucky, 4) : weight(Militaristic, 8)
 
-CORRUPTION              : 0 : Expansionist
-ESPIONAGE               : 0 : Expansionist
-MOVEMENT                : 0 : Expansionist
-SHIP_MOVEMENT           : 0 : Expansionist
-AIR_RANGE               : 0 : Expansionist
+CORRUPTION              : weight(All, 0) : weight(Expansionist, 4)
+ESPIONAGE               : weight(All, 0) : weight(Expansionist, 4)
+MOVEMENT                : weight(All, 0) : weight(Expansionist, 4)
+SHIP_MOVEMENT           : weight(All, 0) : weight(Expansionist, 4)
+AIR_RANGE               : weight(All, 0) : weight(Expansionist, 4)

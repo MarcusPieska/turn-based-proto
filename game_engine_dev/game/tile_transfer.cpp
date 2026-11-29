@@ -6,7 +6,7 @@
 
 #include "build_adds_array.h"
 #include "city.h"
-#include "city_border.h"
+#include "flood_border_claim.h"
 #include "circular_tile_areas.h"
 #include "game_array_simple.h"
 #include "game_state.h"
@@ -34,8 +34,8 @@ static i32 dist2 (i32 x0, i32 y0, i32 x1, i32 y1) {
 }
 
 static u16 cult_r (u16 culture) {
-    u16 r = CityBorder::radius_for(culture);
-    const u16 r_floor = CityBorder::radius_for(k_claim_cult);
+    u16 r = FloodBorderClaim::radius_for(culture);
+    const u16 r_floor = FloodBorderClaim::radius_for(k_claim_cult);
     if (r < r_floor) {
         r = r_floor;
     }

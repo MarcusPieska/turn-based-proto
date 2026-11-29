@@ -24,8 +24,8 @@ public:
     JobAssigner () = delete;
 
     static void clear (u16 city_idx);
-    static u16 assign_one (u16 city_idx, u16 trait_idx, const EffectCtx& ctx, const RuntimeStatics& st);
-    static u16 fill (u16 city_idx, u16 trait_idx, u16 pop_limit, const EffectCtx& ctx, const RuntimeStatics& st);
+    static u16 assign_one (u16 city_idx, u16 trait_idx, const EffectCtx& ctx, const RuntimeStatics& st, bool lucky = false);
+    static u16 fill (u16 city_idx, u16 trait_idx, u16 pop_limit, const EffectCtx& ctx, const RuntimeStatics& st, bool lucky = false);
 };
 
 #endif // JOB_ASSIGNER_H

@@ -87,6 +87,7 @@ void print_holder_counts (const RuntimeStatics& s) {
     print_u16_member("tech", s.tech().get_item_count());
     print_u16_member("unit_action", s.unit_action().get_item_count());
     print_u16_member("unit_role", s.unit_role().get_item_count());
+    print_u16_member("city_role", s.city_role().get_item_count());
     print_u16_member("unit_type", s.unit_type().get_item_count());
     print_u16_member("unit_domain", s.unit_domain().get_item_count());
     print_u16_member("unit_level", s.unit_level().get_item_count());
@@ -122,6 +123,12 @@ u16 get_req_limit_for_type (const RuntimeStatics& s, u8 req_type) {
     }
     if (req_type == ITEM_REQ_TYPE_CIV_TRAIT) {
         return s.civ_trait().get_item_count();
+    }
+    if (req_type == ITEM_REQ_TYPE_SMALL_WONDER) {
+        return s.small_wonder().get_item_count();
+    }
+    if (req_type == ITEM_REQ_TYPE_WONDER) {
+        return s.wonder().get_item_count();
     }
     return 0;
 }
@@ -187,6 +194,7 @@ void run_load_tests (const RuntimeStaticLoader& loader) {
     note_result(s.tech().get_item_count() > 0, "tech holder has items");
     note_result(s.unit_action().get_item_count() > 0, "unit_action holder has items");
     note_result(s.unit_role().get_item_count() > 0, "unit_role holder has items");
+    note_result(s.city_role().get_item_count() > 0, "city_role holder has items");
     note_result(s.unit_type().get_item_count() > 0, "unit_type holder has items");
     note_result(s.unit_domain().get_item_count() > 0, "unit_domain holder has items");
     note_result(s.unit_level().get_item_count() > 0, "unit_level holder has items");
