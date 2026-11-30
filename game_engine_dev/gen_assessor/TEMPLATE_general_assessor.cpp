@@ -58,6 +58,20 @@ static bool chk_toggle_city (const AssessorCtx& ctx, u16 idx) {
     return chk_bit(ctx.m_toggle_city, idx);
 }
 
+static bool chk_small_wonder (const AssessorCtx& ctx, u16 idx) {
+    if (ctx.m_small_wonder_city == nullptr || idx >= ctx.m_small_wonder_n) {
+        return false;
+    }
+    return ctx.m_small_wonder_city[idx] != U16_KEY_NULL;
+}
+
+static bool chk_wonder (const AssessorCtx& ctx, u16 idx) {
+    if (ctx.m_wonder_city == nullptr || idx >= ctx.m_wonder_n) {
+        return false;
+    }
+    return ctx.m_wonder_city[idx] != U16_KEY_NULL;
+}
+
 bool GeneralAssessor::chk (const ItemReqsStruct& reqs, const AssessorCtx& ctx) {
     for (u32 j = 0; j < MAX_PREREQ_COUNT; ++j) {
         const u8 tp = reqs.types[j];
@@ -72,6 +86,16 @@ bool GeneralAssessor::chk (const ItemReqsStruct& reqs, const AssessorCtx& ctx) {
             [CHK_SWITCH_CASES_TAG]
             case ITEM_REQ_TYPE_TILE:
                 if (!TileReqChk::chk_req(reqs.added_args[j], ix, ctx)) {
+                    return false;
+                }
+                break;
+            case ITEM_REQ_TYPE_SMALL_WONDER:
+                if (!chk_small_wonder(ctx, ix)) {
+                    return false;
+                }
+                break;
+            case ITEM_REQ_TYPE_WONDER:
+                if (!chk_wonder(ctx, ix)) {
                     return false;
                 }
                 break;

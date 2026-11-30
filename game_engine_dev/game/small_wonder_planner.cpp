@@ -6,6 +6,7 @@
 
 #include "assert_log.h"
 #include "city.h"
+#include "bit_array.h"
 #include "city_role_small_wonder_map.h"
 #include "city_role_trait_orderings.h"
 #include "civ_static_data.h"
@@ -17,6 +18,7 @@
 #include "runtime_statics.h"
 #include "small_wonder_static_data.h"
 #include "small_wonder_static_key.h"
+#include "tech_small_wonder_map.h"
 
 //================================================================================================================================
 //=> - Helpers -
@@ -29,15 +31,6 @@ static CivTrait seat_trait (const GameState& state, u16 seat) {
     }
     const CivStaticDataStruct& civ = state.m_statics->civ().get_item(CivStaticDataKey::from_raw(ps.m_civ_index));
     return static_cast<CivTrait>(civ.traits.indices[0]);
-}
-
-static bool sw_needs_tech (const SmallWonderStaticDataStruct& sw, u16 tech_idx) {
-    for (u8 i = 0; i < MAX_PREREQ_COUNT; ++i) {
-        if (sw.reqs.types[i] == ITEM_REQ_TYPE_TECH && sw.reqs.indices[i] == tech_idx) {
-            return true;
-        }
-    }
-    return false;
 }
 
 static bool sw_techs_met (const SmallWonderStaticDataStruct& sw, const BitArrayCL* techs) {
@@ -125,16 +118,23 @@ void SmallWonderPlanner::on_tech (GameState& state, u16 seat, u16 tech_idx) {
     if (ps.m_small_wonder_plan == nullptr || ps.m_small_wonder_city == nullptr) {
         return;
     }
+    if (!TechSmallWonderMap::yields_any(tech_idx)) {
+        return;
+    }
+    const BitArrayCL* hits = TechSmallWonderMap::row(tech_idx);
+    if (hits == nullptr) {
+        return;
+    }
     const SmallWonderStaticData& sws = state.m_statics->small_wonder();
-    const u16 sn = sws.get_item_count();
-    if (sn == 0 || sn != state.m_small_wonder_count) {
+    const u16 sn = TechSmallWonderMap::sw_n();
+    if (sn == 0 || sn != state.m_small_wonder_count || sn != sws.get_item_count()) {
         return;
     }
     for (u16 i = 0; i < sn; ++i) {
-        const SmallWonderStaticDataStruct& row = sws.get_item(SmallWonderStaticDataKey::from_raw(i));
-        if (!sw_needs_tech(row, tech_idx)) {
+        if (hits->get_bit(i) == 0) {
             continue;
         }
+        const SmallWonderStaticDataStruct& row = sws.get_item(SmallWonderStaticDataKey::from_raw(i));
         if (!sw_techs_met(row, ps.m_techs_researched)) {
             continue;
         }

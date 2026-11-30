@@ -31,6 +31,7 @@
 #include "building_trait_orderings.h"
 #include "city_job_trait_orderings.h"
 #include "city_role_small_wonder_map.h"
+#include "tech_small_wonder_map.h"
 #include "city_role_trait_orderings.h"
 #include "civic_trait_orderings.h"
 #include "job_count_array.h"
@@ -581,6 +582,10 @@ bool GameSetup::finish_with_starts (GameState* state, const SpgPickCoords& start
         return false;
     }
     if (!CityRoleSmallWonderMap::begin(g_rt_statics->city_role(), g_rt_statics->small_wonder())) {
+        state->clear();
+        return false;
+    }
+    if (!TechSmallWonderMap::begin(g_rt_statics->tech().get_item_count(), g_rt_statics->small_wonder())) {
         state->clear();
         return false;
     }

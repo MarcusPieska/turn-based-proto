@@ -18,6 +18,7 @@
 
 #include "building_static_data.h"
 #include "toggle_city_static_data.h"
+#include "civic_static_data.h"
 #include "resource_static_data.h"
 #include "small_wonder_static_data.h"
 #include "tech_static_data.h"
@@ -144,6 +145,65 @@ int run_toggle_city_assessor_brute () {
     cfg.m_init_building_all = true;
     cfg.m_building_isolate = false;
     cfg.m_emit_line = emit_ln_toggle_city;
+    cfg.m_emit_ud = &eu;
+    return AssessorBrute::run(mgr, cfg);
+}
+
+static const CivicStaticDataStruct* s_civic_items;
+
+static void s_assess_civic (BitArrayCL* out, u16 n, const AssessorCtx& ctx) {
+    GeneralAssessor::assess_civic(out, n, s_civic_items, ctx);
+}
+
+static u16 get_civic_cnt (const StaticParsingManager& mgr) {
+    return mgr.get_civic_count();
+}
+
+static const char* get_civic_nm (const StaticParsingManager& mgr, u16 idx) {
+    if (idx >= get_civic_cnt(mgr)) {
+        return "";
+    }
+    return mgr.get_civic_name_parser().idx_to_name(idx);
+}
+
+struct EmitUd_CIVIC {
+    const StaticParsingManager* m_mgr;
+};
+
+static void emit_ln_civic (FILE* out, u16 idx, const InferredReqs& ir, void* ud) {
+    EmitUd_CIVIC* eu = static_cast<EmitUd_CIVIC*>(ud);
+    const StaticParsingManager& mgr = *eu->m_mgr;
+    char nm[64];
+    AssessorBruteWrite::pad_name(nm, 64, get_civic_nm(mgr, idx));
+    std::fprintf(out, "%s", nm);
+    AssessorBruteWrite::emit_reqs(out, ir, mgr);
+    std::fprintf(out, "\n");
+}
+
+int run_civic_assessor_brute () {
+    StaticParsingManager mgr("../");
+    u16 n = get_civic_cnt(mgr);
+    if (n == 0) {
+        return 0;
+    }
+    s_civic_items = mgr.get_civic_data();
+    if (s_civic_items == nullptr) {
+        return 0;
+    }
+    static const char* s_nms[4096];
+    for (u16 i = 0; i < n && i < 4096; ++i) {
+        s_nms[i] = get_civic_nm(mgr, i);
+    }
+    EmitUd_CIVIC eu = { &mgr };
+    BruteRunCfg cfg = {};
+    cfg.m_item_count = n;
+    cfg.m_assess = s_assess_civic;
+    cfg.m_names = s_nms;
+    cfg.m_results_to_match_path = "RESULTS_TO_MATCH_CIVIC";
+    cfg.m_results_readable_path = "RESULTS_READABLE_CIVIC";
+    cfg.m_init_building_all = true;
+    cfg.m_building_isolate = false;
+    cfg.m_emit_line = emit_ln_civic;
     cfg.m_emit_ud = &eu;
     return AssessorBrute::run(mgr, cfg);
 }

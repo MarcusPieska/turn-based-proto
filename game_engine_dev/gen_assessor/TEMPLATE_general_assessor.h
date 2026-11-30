@@ -30,6 +30,10 @@ struct AssessorCtx {
     const GameArraySimple* m_map;
     u16 m_x;
     u16 m_y;
+    const u16* m_small_wonder_city; // Seat built-SW city row; length m_small_wonder_n
+    u16 m_small_wonder_n; // Small-wonder catalog count
+    const u16* m_wonder_city; // Global wonder city row; length m_wonder_n
+    u16 m_wonder_n; // Wonder catalog count
 };
 
 //================================================================================================================================

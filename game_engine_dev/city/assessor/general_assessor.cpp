@@ -16,6 +16,7 @@
 #include "tile_req_chk.h"
 #include "building_static_data.h"
 #include "toggle_city_static_data.h"
+#include "civic_static_data.h"
 #include "resource_static_data.h"
 #include "small_wonder_static_data.h"
 #include "tech_static_data.h"
@@ -66,6 +67,20 @@ static bool chk_toggle_city (const AssessorCtx& ctx, u16 idx) {
     return chk_bit(ctx.m_toggle_city, idx);
 }
 
+static bool chk_small_wonder (const AssessorCtx& ctx, u16 idx) {
+    if (ctx.m_small_wonder_city == nullptr || idx >= ctx.m_small_wonder_n) {
+        return false;
+    }
+    return ctx.m_small_wonder_city[idx] != U16_KEY_NULL;
+}
+
+static bool chk_wonder (const AssessorCtx& ctx, u16 idx) {
+    if (ctx.m_wonder_city == nullptr || idx >= ctx.m_wonder_n) {
+        return false;
+    }
+    return ctx.m_wonder_city[idx] != U16_KEY_NULL;
+}
+
 bool GeneralAssessor::chk (const ItemReqsStruct& reqs, const AssessorCtx& ctx) {
     for (u32 j = 0; j < MAX_PREREQ_COUNT; ++j) {
         const u8 tp = reqs.types[j];
@@ -112,6 +127,16 @@ bool GeneralAssessor::chk (const ItemReqsStruct& reqs, const AssessorCtx& ctx) {
                     return false;
                 }
                 break;
+            case ITEM_REQ_TYPE_SMALL_WONDER:
+                if (!chk_small_wonder(ctx, ix)) {
+                    return false;
+                }
+                break;
+            case ITEM_REQ_TYPE_WONDER:
+                if (!chk_wonder(ctx, ix)) {
+                    return false;
+                }
+                break;
             default:
                 return false;
         }
@@ -144,6 +169,23 @@ void GeneralAssessor::assess_toggle_city (BitArrayCL* out, u16 item_count, const
     out->clear_all();
     if (items == nullptr) {
         GAME_EXPECT(false, "GeneralAssessor assess_toggle_city items");
+        return;
+    }
+    for (u16 i = 0; i < item_count; ++i) {
+        if (chk(items[i].reqs, ctx)) {
+            out->set_bit(i);
+        }
+    }
+}
+
+void GeneralAssessor::assess_civic (BitArrayCL* out, u16 item_count, const CivicStaticDataStruct* items, const AssessorCtx& ctx) {
+    if (out == nullptr) {
+        GAME_EXPECT(false, "GeneralAssessor assess_civic out");
+        return;
+    }
+    out->clear_all();
+    if (items == nullptr) {
+        GAME_EXPECT(false, "GeneralAssessor assess_civic items");
         return;
     }
     for (u16 i = 0; i < item_count; ++i) {

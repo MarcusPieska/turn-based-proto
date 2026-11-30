@@ -156,8 +156,7 @@ bool CityTurnHandler_Core::try_pick_planned_sw (GameState& state, u16 city_idx, 
         return false;
     }
     PlayerState& ps = state.m_player_states[player];
-    const u16 sw = SmallWonderPlanner::first_planned_for_city(state, player, city_idx);
-    if (sw == U16_KEY_NULL) {
+    if (ps.m_small_wonder_plan == nullptr || ps.m_small_wonder_city == nullptr) {
         SmallWonderPlanner::refresh_city_flag(state, player, city_idx);
         return false;
     }
@@ -166,12 +165,27 @@ bool CityTurnHandler_Core::try_pick_planned_sw (GameState& state, u16 city_idx, 
         civ.set_bit(ps.m_civ_index);
     }
     BitArrayCL* avail = city->get_buildable_small_wonders(city_idx, ps.m_techs_researched, &civ);
-    if (avail == nullptr || static_cast<u32>(sw) >= avail->get_count() || avail->get_bit(sw) == 0) {
+    if (avail == nullptr) {
         return false;
     }
-    city->build_small_wonder(sw);
-    LOG_SW_PLAN_BUILD::LOG(player, city_idx, sw);
-    return true;
+    const u16 sn = state.m_small_wonder_count;
+    bool any_planned = false;
+    for (u16 sw = 0; sw < sn; ++sw) {
+        if (ps.m_small_wonder_plan[sw] != city_idx || ps.m_small_wonder_city[sw] != U16_KEY_NULL) {
+            continue;
+        }
+        any_planned = true;
+        if (static_cast<u32>(sw) >= avail->get_count() || avail->get_bit(sw) == 0) {
+            continue;
+        }
+        city->build_small_wonder(sw);
+        LOG_SW_PLAN_BUILD::LOG(player, city_idx, sw);
+        return true;
+    }
+    if (!any_planned) {
+        SmallWonderPlanner::refresh_city_flag(state, player, city_idx);
+    }
+    return false;
 }
 
 void CityTurnHandler_Core::try_assess_imps (GameState& state, u16 city_idx, City* city) {

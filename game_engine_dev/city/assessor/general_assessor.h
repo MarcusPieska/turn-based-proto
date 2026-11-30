@@ -21,6 +21,7 @@ class GeneralBitBank;
 
 struct BuildingStaticDataStruct;
 struct ToggleCityStaticDataStruct;
+struct CivicStaticDataStruct;
 struct ResourceStaticDataStruct;
 struct SmallWonderStaticDataStruct;
 struct TechStaticDataStruct;
@@ -47,6 +48,10 @@ struct AssessorCtx {
     const GameArraySimple* m_map;
     u16 m_x;
     u16 m_y;
+    const u16* m_small_wonder_city; // Seat built-SW city row; length m_small_wonder_n
+    u16 m_small_wonder_n; // Small-wonder catalog count
+    const u16* m_wonder_city; // Global wonder city row; length m_wonder_n
+    u16 m_wonder_n; // Wonder catalog count
 };
 
 //================================================================================================================================
@@ -59,6 +64,7 @@ public:
     
     static void assess_building (BitArrayCL* out, u16 item_count, const BuildingStaticDataStruct* items, const AssessorCtx& ctx);
     static void assess_toggle_city (BitArrayCL* out, u16 item_count, const ToggleCityStaticDataStruct* items, const AssessorCtx& ctx);
+    static void assess_civic (BitArrayCL* out, u16 item_count, const CivicStaticDataStruct* items, const AssessorCtx& ctx);
     static void assess_resource (BitArrayCL* out, u16 item_count, const ResourceStaticDataStruct* items, const AssessorCtx& ctx);
     static void assess_small_wonder (BitArrayCL* out, u16 item_count, const SmallWonderStaticDataStruct* items, const AssessorCtx& ctx);
     static void assess_tech (BitArrayCL* out, u16 item_count, const TechStaticDataStruct* items, const AssessorCtx& ctx);

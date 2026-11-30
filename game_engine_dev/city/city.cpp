@@ -118,6 +118,8 @@ static void fill_civ_trait_scratch (BitArrayCL* civ) {
     }
 }
 
+static u16* small_wonder_row (u16 owner);
+
 static AssessorCtx make_city_ctx (const City& city, u16 city_idx, BitArrayCL* techs, BitArrayCL* civ) {
     fill_civ_trait_scratch(civ);
     AssessorCtx ctx = {};
@@ -131,6 +133,10 @@ static AssessorCtx make_city_ctx (const City& city, u16 city_idx, BitArrayCL* te
     ctx.m_map = FloodBorderClaim::map();
     ctx.m_x = city.get_x();
     ctx.m_y = city.get_y();
+    ctx.m_small_wonder_city = small_wonder_row(city.get_owner());
+    ctx.m_small_wonder_n = s_small_wonder_n;
+    ctx.m_wonder_city = s_wonder_city;
+    ctx.m_wonder_n = s_wonder_n;
     return ctx;
 }
 
