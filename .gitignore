@@ -11,6 +11,7 @@
 *.temp
 *_tester
 *.pyc
+__pycache__/
 RESULTS_*
 *.trace
 *driver
