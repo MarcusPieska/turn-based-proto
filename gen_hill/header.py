@@ -159,3 +159,19 @@ MATE_LABS = ("N", "E", "S", "W")
 SET_MAX = 16
 
 #================================================================================================================================#
+#=> - Suppression gradients -
+#================================================================================================================================#
+
+GRAD_DIR = os.path.join(OUT_ROOT, "grads-s1")
+GRAD_DIR_S2 = os.path.join(OUT_ROOT, "grads-s2")
+GRAD_DIR_S4 = os.path.join(OUT_ROOT, "grads-s4")
+GRAD_SCALE_DIRS = ((1, GRAD_DIR), (2, GRAD_DIR_S2), (4, GRAD_DIR_S4))
+GRAD_EXT = ".png"
+GRAD_N = MATE_N
+GRAD_OUTER = "outer"
+GRAD_INNER = "inner"
+GRAD_NWSE = "linear_nwse"
+GRAD_NESW = "linear_nesw"
+GRAD_ALL = (GRAD_OUTER, GRAD_INNER, GRAD_NWSE, GRAD_NESW)
+
+#================================================================================================================================#

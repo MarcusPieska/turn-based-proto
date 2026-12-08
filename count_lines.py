@@ -56,8 +56,7 @@ if __name__ == "__main__":
     print("  .cpp files: %d files, %d lines" % (len(cpp_files), cpp_lines))
     print("  .h files:   %d files, %d lines" % (len(h_files), h_lines))
     print("  .py files:  %d files, %d lines" % (len(py_files), py_lines))
-    print("  Total:      %d files, %d lines" % (len(cpp_files) + len(h_files) + len(py_files), 
-                                                 cpp_lines + h_lines + py_lines))
+    print("  Total:      %d files, %d lines" % (len(cpp_files) + len(h_files) + len(py_files), cpp_lines + h_lines + py_lines))
 
 #================================================================================================================================#
 #=> - End -
