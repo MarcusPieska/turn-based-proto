@@ -34,6 +34,13 @@ DIAM_N = 16
 LUT_N = 1024
 GSIZES = (1, 2, 4)
 Z_REF_W = 800
+Z_CAM_AZIMUTH = 45.0
+Z_CAM_ELEVATION = -8.0
+Z_CAM_PARALLEL_SCALE = 0.55
+Z_MESH_Z_MULT = 0.45
+Z_PLOT_W = 1100
+Z_PLOT_H = 800
+Z_BG = "dimgray"
 NOISE_PATH = os.path.join(OUT_ROOT, "rect_noise400.png")
 DIAM_PATH = os.path.join(OUT_ROOT, "rect_noise_diam8.png")
 NOISE_DIR = os.path.join(OUT_ROOT, "rect_noise_scales-s1")
@@ -803,21 +810,49 @@ def sheet_from_height (height, mask, cmap="br"):
 def z_height_scale (slider, gsize=1):
     return float(slider) * float(gsize) * float(Z_REF_W)
 
+def _fill_edge_height (height, mask, passes=2):
+    h = np.asarray(height, dtype=np.float64).copy()
+    src_ok = np.asarray(mask) > 0
+    sh = h.shape
+    shifts = (
+        (-1, 0), (1, 0), (0, -1), (0, 1),
+        (-1, -1), (-1, 1), (1, -1), (1, 1))
+    for _ in range(max(1, int(passes))):
+        acc = np.zeros(sh, dtype=np.float64)
+        cnt = np.zeros(sh, dtype=np.float64)
+        for dy, dx in shifts:
+            y0, y1 = max(0, dy), min(sh[0], sh[0] + dy)
+            x0, x1 = max(0, dx), min(sh[1], sh[1] + dx)
+            sy0, sy1 = max(0, -dy), min(sh[0], sh[0] - dy)
+            sx0, sx1 = max(0, -dx), min(sh[1], sh[1] - dx)
+            if y0 >= y1 or x0 >= x1:
+                continue
+            sm = src_ok[sy0:sy1, sx0:sx1]
+            acc[y0:y1, x0:x1] += np.where(sm, h[sy0:sy1, sx0:sx1], 0.0)
+            cnt[y0:y1, x0:x1] += sm.astype(np.float64)
+        fill = (~src_ok) & (cnt > 0.0)
+        if not np.any(fill):
+            break
+        h = np.where(fill, acc / np.maximum(cnt, 1.0), h)
+        src_ok = src_ok | fill
+    return h
+
 def _z_mesh (height, mask, tex_rgb, height_scale):
     import pyvista as pv
-    h, w = height.shape
-    y_scale = float(w) / float(h) if h > 0 else 1.0
-    x = np.arange(w, dtype=np.float32) - w * 0.5
-    y = (np.arange(h, dtype=np.float32) - h * 0.5) * y_scale
+    hh, ww = height.shape
+    y_scale = float(ww) / float(hh) if hh > 0 else 1.0
+    x = np.arange(ww, dtype=np.float32) - ww * 0.5
+    y = (np.arange(hh, dtype=np.float32) - hh * 0.5) * y_scale
     X, Y = np.meshgrid(x, y)
-    Z = height.astype(np.float32) * float(height_scale) * 0.45
+    filled = _fill_edge_height(height, mask, 2)
+    Z = filled.astype(np.float32) * float(height_scale) * float(Z_MESH_Z_MULT)
     grid = pv.StructuredGrid(X, Y, Z)
-    grid["alpha"] = mask.astype(np.float32).flatten(order="F")
+    grid["alpha"] = np.asarray(mask, dtype=np.float32).flatten(order="F")
     grid = grid.threshold(0.5, scalars="alpha")
     pts = grid.points
     th, tw = tex_rgb.shape[0], tex_rgb.shape[1]
-    px = pts[:, 0] + w * 0.5
-    py = pts[:, 1] / y_scale + h * 0.5
+    px = pts[:, 0] + ww * 0.5
+    py = pts[:, 1] / y_scale + hh * 0.5
     u = np.mod(np.floor(px + 0.5).astype(np.int32), tw)
     v = np.mod(np.floor(py + 0.5).astype(np.int32), th)
     rgb = tex_rgb[v, u].astype(np.float64) / 255.0
@@ -837,20 +872,20 @@ def show_z_preview (height, mask, tex_path=None, height_scale=None, gsize=1):
     cx = (b[0] + b[1]) * 0.5
     cy = (b[2] + b[3]) * 0.5
     cz = (b[4] + b[5]) * 0.5
-    pl = pv.Plotter(window_size=(1100, 800), title="Z Preview")
-    pl.set_background("dimgray")
+    pl = pv.Plotter(window_size=(int(Z_PLOT_W), int(Z_PLOT_H)), title="Z Preview")
+    pl.set_background(Z_BG)
     pl.add_mesh(mesh, scalars="colors", rgb=True, show_edges=False, show_scalar_bar=False)
     pl.enable_parallel_projection()
-    pl.camera.azimuth = 45
-    pl.camera.elevation = -8
-    pl.camera.parallel_scale = span * 0.55
+    pl.camera.azimuth = float(Z_CAM_AZIMUTH)
+    pl.camera.elevation = float(Z_CAM_ELEVATION)
+    pl.camera.parallel_scale = span * float(Z_CAM_PARALLEL_SCALE)
     pl.camera.focal_point = (cx, cy, 0.0)
     ldx, ldy, ldz = DEF_LIGHT_DIR
-    dist = span * LIGHT_DISTANCE_MULT
+    dist = span * float(LIGHT_DISTANCE_MULT)
     light = pv.Light(
         position=(cx + ldx * dist, cy + ldy * dist, cz + ldz * dist),
         focal_point=(cx, cy, cz), color="white",
-        intensity=LIGHT_INTENSITY, light_type="scenelight")
+        intensity=float(LIGHT_INTENSITY), light_type="scenelight")
     pl.renderer.RemoveAllLights()
     pl.add_light(light)
     pl.show()

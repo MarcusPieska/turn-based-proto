@@ -5,14 +5,16 @@
 import sys
 sys.dont_write_bytecode = True
 
+import os
 import tkinter as tk
-from tkinter import messagebox
+from tkinter import messagebox, simpledialog
 from PIL import Image, ImageTk
 
 import rect_noise as rn
 import mate_board as mb
 import grad_lib as gl
 import curve as curve_lib
+import rect_noise_cfg as rcfg
 from curve_win import CurveWin
 from header import GRAD_SCALE_DIRS, LIFT_SCALE, LIFT_SCALE_MIN, LIFT_SCALE_MAX
 from common import ensure_dir
@@ -177,11 +179,28 @@ class WeightBar (tk.Canvas):
 #================================================================================================================================#
 
 class RectNoiseView:
-    def __init__ (self):
+    def __init__ (self, cfg_name=rcfg.DEFAULT_NAME):
+        self.m_cfg, self.m_cfg_path = rcfg.load_named(cfg_name)
+        self.m_cfg_name = os.path.splitext(os.path.basename(self.m_cfg_path))[0]
+        rcfg.apply_module(self.m_cfg)
+        global MODE_OFF, MODE_NORM, MODE_EQ, MODE_OPTS, ZOOM_MIN, ZOOM_MAX
+        global BAR_H, THUMB_R, TRACK_H
+        MODE_OFF = self.m_cfg.get("mode_off", MODE_OFF)
+        MODE_NORM = self.m_cfg.get("mode_norm", MODE_NORM)
+        MODE_EQ = self.m_cfg.get("mode_eq", MODE_EQ)
+        MODE_OPTS = (MODE_OFF, MODE_NORM, MODE_EQ)
+        ZOOM_MIN = rcfg._i(self.m_cfg, "zoom_min", ZOOM_MIN)
+        ZOOM_MAX = rcfg._i(self.m_cfg, "zoom_max", ZOOM_MAX)
+        BAR_H = rcfg._i(self.m_cfg, "bar_h", BAR_H)
+        THUMB_R = rcfg._i(self.m_cfg, "thumb_r", THUMB_R)
+        TRACK_H = rcfg._i(self.m_cfg, "track_h", TRACK_H)
         self.m_root = tk.Tk()
-        self.m_root.title("Rect Perlin → Diamond + Mate × Curve")
-        self.m_seed = 0
-        self.m_zoom = 1
+        self.m_root.title("Rect Perlin → Diamond + Mate × Curve  [%s]" % self.m_cfg_name)
+        self.m_seed = rcfg._i(self.m_cfg, "seed", 0)
+        self.m_zoom = rcfg._i(self.m_cfg, "zoom", 1)
+        self.m_diam_cmap = self.m_cfg.get("diam_cmap", "br")
+        self.m_diam_max_w = rcfg._i(self.m_cfg, "diam_view_max_w", 800)
+        self.m_diam_max_h = rcfg._i(self.m_cfg, "diam_view_max_h", 500)
         self.m_layers = []
         self.m_arr = None
         self.m_img = None
@@ -191,43 +210,52 @@ class RectNoiseView:
         self.m_curve_win = None
         self.m_mate_name = mb.get_active()
         self.m_mate = mb.load_board(self.m_mate_name)
-        self.m_gdir = dict(GRAD_SCALE_DIRS)
+        self.m_gdir = {
+            1: self.m_cfg.get("grad_dir_s1", GRAD_SCALE_DIRS[0][1]),
+            2: self.m_cfg.get("grad_dir_s2", GRAD_SCALE_DIRS[1][1]),
+            4: self.m_cfg.get("grad_dir_s4", GRAD_SCALE_DIRS[2][1]),
+        }
         self.m_grads_by = {}
         self.m_quads_by = {}
         self.m_g_vars = []
         self._load_grads()
-        self.m_curve = curve_lib.get_active()
+        self.m_curve = self.m_cfg.get("curve") or curve_lib.get_active()
         self.m_lut = rn.bake_curve_lut(curve_lib.load_line(self.m_curve))
         self.m_lib_ok = rn.get_lib() is not None
         self.m_scale_mode = []
         self.m_mode_btn = []
         self.m_bar_scales = []
         self.m_layers_eq = []
-        self.m_weights = [1.0 / float(len(rn.SCALES))] * len(rn.SCALES)
+        self.m_weights = []
+        for s in rn.SCALES:
+            tag = rcfg._scale_tag(s)
+            self.m_weights.append(rcfg._f(self.m_cfg, "weight_%s" % tag, 1.0 / len(rn.SCALES)))
         bar = tk.Frame(self.m_root)
         bar.pack(side=tk.TOP, fill=tk.X, padx=4, pady=4)
         tk.Button(bar, text="Reseed", command=self.on_reseed).pack(side=tk.LEFT, padx=2)
-        self.m_l_seed = tk.Label(bar, text="seed 0", width=10)
+        self.m_l_seed = tk.Label(bar, text="seed %d" % self.m_seed, width=10)
         self.m_l_seed.pack(side=tk.LEFT, padx=4)
         tk.Button(bar, text="Reload Mate", command=self.on_reload_mate).pack(side=tk.LEFT, padx=8)
         self.m_l_mate = tk.Label(bar, text="mate %s" % self.m_mate_name, width=16)
         self.m_l_mate.pack(side=tk.LEFT, padx=4)
         tk.Label(bar, text="Grad").pack(side=tk.LEFT, padx=(8, 2))
         for g in rn.GSIZES:
-            var = tk.BooleanVar(value=(g == 1))
+            on = rcfg._i(self.m_cfg, "grad_s%d" % g, 1 if g == 1 else 0) != 0
+            var = tk.BooleanVar(value=on)
             self.m_g_vars.append((g, var))
             tk.Checkbutton(
                 bar, text="s%d" % g, variable=var, command=self.on_gsize_toggle).pack(
                 side=tk.LEFT, padx=2)
         tk.Label(bar, text="Add").pack(side=tk.LEFT, padx=(8, 2))
-        self.m_add_var = tk.DoubleVar(value=0.0)
+        add0 = rcfg._f(self.m_cfg, "add_back", 0.0)
+        self.m_add_var = tk.DoubleVar(value=add0)
         self.m_add_sld = tk.Scale(
             bar, from_=0.0, to=1.0, resolution=0.01,
             orient=tk.HORIZONTAL, length=100, showvalue=0, variable=self.m_add_var,
             command=self.on_add_slide)
         self.m_add_sld.pack(side=tk.LEFT)
         self.m_add_sld.bind("<ButtonRelease-1>", self.on_add_done)
-        self.m_l_add = tk.Label(bar, text="0.00", width=5)
+        self.m_l_add = tk.Label(bar, text="%.2f" % add0, width=5)
         self.m_l_add.pack(side=tk.LEFT, padx=2)
         tk.Button(bar, text="Tone Curve", command=self.on_curve).pack(side=tk.LEFT, padx=8)
         self.m_l_curve = tk.Label(bar, text="curve %s" % self.m_curve, width=16)
@@ -235,16 +263,22 @@ class RectNoiseView:
         tk.Button(bar, text="Rebake", command=self.on_rebake).pack(side=tk.LEFT, padx=8)
         tk.Button(bar, text="Z Preview", command=self.on_z_preview).pack(side=tk.LEFT, padx=8)
         tk.Label(bar, text="Z").pack(side=tk.LEFT, padx=(4, 2))
-        self.m_z_var = tk.DoubleVar(value=float(LIFT_SCALE))
+        z0 = rcfg._f(self.m_cfg, "z_scale", LIFT_SCALE)
+        zmin = rcfg._f(self.m_cfg, "z_scale_min", LIFT_SCALE_MIN)
+        zmax = rcfg._f(self.m_cfg, "z_scale_max", LIFT_SCALE_MAX)
+        self.m_z_var = tk.DoubleVar(value=z0)
         self.m_z_sld = tk.Scale(
-            bar, from_=LIFT_SCALE_MIN, to=LIFT_SCALE_MAX, resolution=0.01,
+            bar, from_=zmin, to=zmax, resolution=0.01,
             orient=tk.HORIZONTAL, length=100, showvalue=0, variable=self.m_z_var,
             command=self.on_z_slide)
         self.m_z_sld.pack(side=tk.LEFT)
-        self.m_l_z = tk.Label(bar, text="%.2f" % LIFT_SCALE, width=5)
+        self.m_l_z = tk.Label(bar, text="%.2f" % z0, width=5)
         self.m_l_z.pack(side=tk.LEFT, padx=2)
         tk.Button(bar, text="Save Tile", command=self.on_save).pack(side=tk.LEFT, padx=8)
         tk.Button(bar, text="Save Diam", command=self.on_save_diam).pack(side=tk.LEFT, padx=2)
+        tk.Button(bar, text="Save Cfg", command=self.on_save_cfg).pack(side=tk.LEFT, padx=8)
+        self.m_l_cfg = tk.Label(bar, text=self.m_cfg_name, width=12)
+        self.m_l_cfg.pack(side=tk.LEFT, padx=2)
         self.m_l_c = tk.Label(bar, text="C ok" if self.m_lib_ok else "C off", width=6)
         self.m_l_c.pack(side=tk.LEFT, padx=8)
         tk.Button(bar, text="Exit", command=self.m_root.destroy).pack(side=tk.RIGHT, padx=2)
@@ -252,7 +286,10 @@ class RectNoiseView:
         sbar.pack(side=tk.TOP, fill=tk.X, padx=4, pady=(0, 2))
         tk.Label(sbar, text="Scales").pack(side=tk.LEFT, padx=(2, 6))
         for i, s in enumerate(rn.SCALES):
-            init = MODE_NORM if abs(s - 1.0) < 1e-9 else MODE_OFF
+            tag = rcfg._scale_tag(s)
+            init = self.m_cfg.get("scale_mode_%s" % tag, MODE_NORM if abs(s - 1.0) < 1e-9 else MODE_OFF)
+            if init not in MODE_OPTS:
+                init = MODE_OFF
             var = tk.StringVar(value=init)
             self.m_scale_mode.append((s, var))
             cell = tk.Frame(sbar)
@@ -268,6 +305,7 @@ class RectNoiseView:
         wrow = tk.Frame(self.m_root)
         wrow.pack(side=tk.TOP, fill=tk.X, padx=4, pady=(0, 4))
         self.m_wbar = WeightBar(wrow)
+        self.m_wbar.m_pad = rcfg._f(self.m_cfg, "weight_bar_pad", 14.0)
         self.m_wbar.pack(side=tk.TOP, fill=tk.X, expand=True)
         body = tk.Frame(self.m_root)
         body.pack(side=tk.TOP, fill=tk.BOTH, expand=True, padx=4, pady=4)
@@ -285,7 +323,7 @@ class RectNoiseView:
         self.m_l_diam.pack(side=tk.LEFT)
         tk.Button(rbar, text="Zoom -", width=8, command=self.on_zoom_out).pack(side=tk.LEFT, padx=(12, 2))
         tk.Button(rbar, text="Zoom +", width=8, command=self.on_zoom_in).pack(side=tk.LEFT, padx=2)
-        self.m_l_zoom = tk.Label(rbar, text="x1", width=4)
+        self.m_l_zoom = tk.Label(rbar, text="x%d" % self.m_zoom, width=4)
         self.m_l_zoom.pack(side=tk.LEFT, padx=4)
         self._sync_diam_lab()
         self.m_wrap = tk.Frame(right)
@@ -302,6 +340,10 @@ class RectNoiseView:
         self.m_can_d.bind("<Button-5>", self.on_wheel)
         self._load_noise()
         self._sync_weight_bar(init=True)
+        divs = rcfg._csv_f(self.m_cfg.get("weight_divs", ""))
+        if divs and len(divs) == max(0, self.m_wbar.m_n - 1):
+            self.m_wbar.m_divs = divs
+            self.m_wbar.redraw()
         self._sync_weight_lab()
         self.rebuild()
 
@@ -568,13 +610,89 @@ class RectNoiseView:
         height, mask, _gmax = self._combined_height(arrs, wts)
         if height is None:
             return
-        img = rn.sheet_from_height(height, mask, "br")
+        img = rn.sheet_from_height(height, mask, self.m_diam_cmap)
         path = rn.DIAM_PATH
         ensure_dir(os.path.dirname(path))
         img.save(path)
         self.m_diam = img
         self._draw_diam()
         messagebox.showinfo("Diam Noise", "Saved\n%s" % path, parent=self.m_root)
+
+    def collect_cfg (self):
+        d = rcfg.default_cfg()
+        d.update(self.m_cfg)
+        d["seed"] = str(int(self.m_seed))
+        d["zoom"] = str(int(self.m_zoom))
+        d["mate"] = self.m_mate_name
+        d["curve"] = self.m_curve
+        d["add_back"] = "%.10g" % float(self.m_add_var.get())
+        d["z_scale"] = "%.10g" % float(self.m_z_var.get())
+        d["z_scale_min"] = "%.10g" % float(self.m_z_sld.cget("from"))
+        d["z_scale_max"] = "%.10g" % float(self.m_z_sld.cget("to"))
+        d["diam_cmap"] = self.m_diam_cmap
+        d["diam_view_max_w"] = str(int(self.m_diam_max_w))
+        d["diam_view_max_h"] = str(int(self.m_diam_max_h))
+        d["tile"] = str(rn.TILE)
+        d["view"] = str(rn.VIEW)
+        d["freq"] = str(rn.FREQ)
+        d["scales"] = ",".join("%.1f" % s for s in rn.SCALES)
+        d["period"] = str(rn.PERIOD)
+        d["diam_n"] = str(rn.DIAM_N)
+        d["lut_n"] = str(rn.LUT_N)
+        d["gsizes"] = ",".join(str(g) for g in rn.GSIZES)
+        d["z_ref_w"] = str(rn.Z_REF_W)
+        d["fabric"] = rn.FABRIC
+        d["noise_path"] = rn.NOISE_PATH
+        d["diam_path"] = rn.DIAM_PATH
+        d["noise_dir"] = rn.NOISE_DIR
+        d["noise_dir_s2"] = rn.NOISE_DIR_S2
+        d["noise_dir_s4"] = rn.NOISE_DIR_S4
+        for tag, seed, _d in rn.NOISE_SETS:
+            d["noise_set_%d_seed" % tag] = str(int(seed))
+        d["grad_dir_s1"] = self.m_gdir.get(1, d.get("grad_dir_s1", ""))
+        d["grad_dir_s2"] = self.m_gdir.get(2, d.get("grad_dir_s2", ""))
+        d["grad_dir_s4"] = self.m_gdir.get(4, d.get("grad_dir_s4", ""))
+        d["z_cam_azimuth"] = str(rn.Z_CAM_AZIMUTH)
+        d["z_cam_elevation"] = str(rn.Z_CAM_ELEVATION)
+        d["z_cam_parallel_scale"] = str(rn.Z_CAM_PARALLEL_SCALE)
+        d["z_mesh_z_mult"] = str(rn.Z_MESH_Z_MULT)
+        d["z_plot_w"] = str(rn.Z_PLOT_W)
+        d["z_plot_h"] = str(rn.Z_PLOT_H)
+        d["z_bg"] = rn.Z_BG
+        d["light_distance_mult"] = str(rn.LIGHT_DISTANCE_MULT)
+        d["light_intensity"] = str(rn.LIGHT_INTENSITY)
+        d["light_dir"] = "%g,%g,%g" % tuple(rn.DEF_LIGHT_DIR)
+        d["mode_off"] = MODE_OFF
+        d["mode_norm"] = MODE_NORM
+        d["mode_eq"] = MODE_EQ
+        d["zoom_min"] = str(ZOOM_MIN)
+        d["zoom_max"] = str(ZOOM_MAX)
+        d["bar_h"] = str(BAR_H)
+        d["thumb_r"] = str(THUMB_R)
+        d["track_h"] = str(TRACK_H)
+        d["weight_bar_pad"] = str(self.m_wbar.m_pad)
+        for g, var in self.m_g_vars:
+            d["grad_s%d" % g] = "1" if var.get() else "0"
+        for i, s in enumerate(rn.SCALES):
+            tag = rcfg._scale_tag(s)
+            d["scale_mode_%s" % tag] = self._mode_at(i)
+            w = self.m_weights[i] if i < len(self.m_weights) else 0.0
+            d["weight_%s" % tag] = "%.10g" % float(w)
+        d["weight_divs"] = ",".join("%.10g" % u for u in self.m_wbar.get_divs())
+        return d
+
+    def on_save_cfg (self):
+        name = simpledialog.askstring(
+            "Save Cfg", "Config name:", initialvalue=self.m_cfg_name, parent=self.m_root)
+        if not name:
+            return
+        path = rcfg.save_named(name, self.collect_cfg())
+        self.m_cfg_name = os.path.splitext(os.path.basename(path))[0]
+        self.m_cfg_path = path
+        self.m_cfg = rcfg.read_cfg(path)
+        self.m_l_cfg.config(text=self.m_cfg_name)
+        self.m_root.title("Rect Perlin → Diamond + Mate × Curve  [%s]" % self.m_cfg_name)
+        messagebox.showinfo("Save Cfg", "Wrote\n%s" % path, parent=self.m_root)
 
     def rebuild (self):
         self.m_img = rn.build_view(self.m_arr, rn.VIEW, rn.TILE)
@@ -592,7 +710,7 @@ class RectNoiseView:
         height, mask, _gmax = self._combined_height(arrs, wts)
         if height is None:
             return
-        self.m_diam = rn.sheet_from_height(height, mask, "br")
+        self.m_diam = rn.sheet_from_height(height, mask, self.m_diam_cmap)
         self._draw_diam()
 
     def _draw_diam (self):
@@ -603,7 +721,8 @@ class RectNoiseView:
         w, h = self.m_diam.size
         view = self.m_diam if z <= 1 else self.m_diam.resize((w * z, h * z), Image.NEAREST)
         vw, vh = view.size
-        self.m_can_d.config(width=min(vw, 800), height=min(vh, 500))
+        self.m_can_d.config(
+            width=min(vw, self.m_diam_max_w), height=min(vh, self.m_diam_max_h))
         self.m_can_d.delete("all")
         self.m_photo_d = ImageTk.PhotoImage(view)
         self.m_can_d.create_image(0, 0, image=self.m_photo_d, anchor=tk.NW)
@@ -617,6 +736,9 @@ class RectNoiseView:
 #================================================================================================================================#
 
 if __name__ == "__main__":
-    RectNoiseView().run()
+    name = rcfg.DEFAULT_NAME
+    if len(sys.argv) > 1 and sys.argv[1].strip():
+        name = sys.argv[1].strip()
+    RectNoiseView(name).run()
 
 #================================================================================================================================#
