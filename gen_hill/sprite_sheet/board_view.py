@@ -97,18 +97,20 @@ def make_flat (fabric_path, w, h, pad_top, cell_r=0, cell_c=0, dx=TILE_DX, dy=TI
         rgba[pad_top + y, x] = (int(cr), int(cg), int(cb), 255)
     return rgba
 
-def mate_from_hills (hills, r, c, n=BOARD_N, wrap=False, mate_board=None, use_mate_map=True):
+def mate_from_hills (hills, r, c, n=BOARD_N, wrap=False, mate_board=None, use_mate_map=True,
+                     step=1):
     m = 0
+    step = max(1, int(step))
     bn = len(mate_board) if mate_board is not None else n
     for d, bit in enumerate(MATE_BITS):
         if d == 0:
-            rr, cc = r - 1, c
+            rr, cc = r - step, c
         elif d == 1:
-            rr, cc = r, c + 1
+            rr, cc = r, c + step
         elif d == 2:
-            rr, cc = r + 1, c
+            rr, cc = r + step, c
         else:
-            rr, cc = r, c - 1
+            rr, cc = r, c - step
         if wrap:
             rr %= n
             cc %= n
@@ -117,7 +119,9 @@ def mate_from_hills (hills, r, c, n=BOARD_N, wrap=False, mate_board=None, use_ma
         if not hills[rr][cc]:
             continue
         if use_mate_map and mate_board is not None:
-            br, bc = r % bn, c % bn
+            # step>1 (s2): mate map is in super/large cells, same as large_board_view.
+            br = (int(r) // step) % bn
+            bc = (int(c) // step) % bn
             if not mb.edge_on(mate_board, br, bc, d, bn):
                 continue
         m |= bit
@@ -227,7 +231,7 @@ class SpriteBoardView:
         body.pack(side=tk.TOP, fill=tk.BOTH, expand=True, padx=4, pady=4)
         tk.Label(
             body,
-            text="Click: hill on/off. Drag: pan. Mate map gates NSEW mates when both cells are hills.").pack(
+            text="Click: hill on/off (s2 snaps to 2x2). Drag: pan. Mate map gates NSEW when neighbors exist.").pack(
             side=tk.TOP, anchor=tk.W)
         self.m_can = tk.Canvas(body, bg="#2a2a2a", highlightthickness=1)
         self.m_can.pack(side=tk.TOP)
@@ -262,6 +266,7 @@ class SpriteBoardView:
         except Exception as ex:
             messagebox.showerror("Sheet", str(ex), parent=self.m_root)
             return
+        prev_super = self._super_n() if self.m_lay is not None else 1
         self.m_dir = d
         self.m_lay = lay
         self.m_meta = meta
@@ -271,6 +276,8 @@ class SpriteBoardView:
         self.m_pan_x = 0
         self.m_pan_y = 0
         self.m_dd["values"] = list_sheets()
+        if self._super_n() != prev_super:
+            self.m_hills = [[0 for _ in range(self.m_n)] for _ in range(self.m_n)]
         self.redraw()
 
     def on_zoom_in (self):
@@ -283,12 +290,33 @@ class SpriteBoardView:
             self.m_zoom -= 1
             self.redraw()
 
+    def _super_n (self):
+        if self.m_lay is not None:
+            return max(1, int(self.m_lay.m_super))
+        return max(1, int(self.m_meta.get("super_n", 1)))
+
+    def _set_super (self, sr, sc, val):
+        step = self._super_n()
+        if sr < 0 or sc < 0 or sr + step > self.m_n or sc + step > self.m_n:
+            return False
+        for dr in range(step):
+            for dc in range(step):
+                self.m_hills[sr + dr][sc + dc] = val
+        return True
+
     def on_clear (self):
         self.m_hills = [[0 for _ in range(self.m_n)] for _ in range(self.m_n)]
         self.redraw()
 
     def on_fill (self):
-        self.m_hills = [[1 for _ in range(self.m_n)] for _ in range(self.m_n)]
+        step = self._super_n()
+        self.m_hills = [[0 for _ in range(self.m_n)] for _ in range(self.m_n)]
+        if step <= 1:
+            self.m_hills = [[1 for _ in range(self.m_n)] for _ in range(self.m_n)]
+        else:
+            for sr in range(0, self.m_n, step):
+                for sc in range(0, self.m_n, step):
+                    self._set_super(sr, sc, 1)
         self.redraw()
 
     def on_press (self, ev):
@@ -329,22 +357,37 @@ class SpriteBoardView:
         if hit is None:
             return
         r, c = hit
-        self.m_hills[r][c] = 0 if self.m_hills[r][c] else 1
+        step = self._super_n()
+        if step <= 1:
+            self.m_hills[r][c] = 0 if self.m_hills[r][c] else 1
+        else:
+            sr, sc = (r // step) * step, (c // step) * step
+            on = self.m_hills[sr][sc]
+            self._set_super(sr, sc, 0 if on else 1)
         self.redraw()
 
     def sprite_for (self, r, c):
         lay = self.m_lay
+        step = self._super_n()
         br, bc = r % MATE_N, c % MATE_N
         if not self.m_hills[r][c]:
             key = ("flat", br, bc)
             if key not in self.m_cache:
                 self.m_cache[key] = make_flat(
-                    self.m_fabric, lay.m_cw, lay.m_th, lay.m_pad, br, bc, TILE_DX, TILE_DY)
+                    self.m_fabric, lay.m_dw, lay.m_dh, lay.m_pad, br, bc, TILE_DX, TILE_DY)
             return self.m_cache[key]
-        mate = mate_from_hills(
-            self.m_hills, r, c, self.m_n, self.m_wrap.get(),
-            self.m_mate_board, self.m_use_mate.get())
-        row = lay.row_for_cell(br, bc, MATE_N)
+        if step <= 1:
+            mate = mate_from_hills(
+                self.m_hills, r, c, self.m_n, self.m_wrap.get(),
+                self.m_mate_board, self.m_use_mate.get(), 1)
+            row = lay.row_for_cell(br, bc, MATE_N)
+        else:
+            sr, sc = (r // step) * step, (c // step) * step
+            quad = lay.quad_of(r, c)
+            mate = mate_from_hills(
+                self.m_hills, sr, sc, self.m_n, self.m_wrap.get(),
+                self.m_mate_board, self.m_use_mate.get(), step)
+            row = lay.row_for_super(sr % MATE_N, sc % MATE_N, quad, MATE_N)
         col = lay.col_for_mate(mate)
         key = (row, col)
         if key not in self.m_cache:
@@ -367,11 +410,15 @@ class SpriteBoardView:
         order = [(c, r) for r in range(self.m_n) for c in range(self.m_n)]
         order.sort(key=lambda t: (t[0] + t[1], -t[0]))
         n_hill = 0
-        foot_cy0 = pad_top + lay.m_th // 2
+        step = self._super_n()
         for c, r in order:
             spr = self.sprite_for(r, c)
             if self.m_hills[r][c]:
-                n_hill += 1
+                if step <= 1 or (r % step == 0 and c % step == 0):
+                    n_hill += 1
+                foot_cy0 = pad_top + lay.m_pp + lay.m_dh // 2
+            else:
+                foot_cy0 = pad_top + lay.m_dh // 2
             img = spr
             foot_cy = foot_cy0
             if z != 1:

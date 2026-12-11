@@ -5,7 +5,7 @@
 import numpy as np
 
 from sprite_sheet.bake_base import BakePlugin
-from sprite_sheet.lift_paint import LiftPainter, FaceLit, rim_support, RIM_OUT, RIM_KEEP
+from sprite_sheet.lift_paint import LiftPainter, FaceLit
 import sprite_sheet.sprite_c as sc
 
 #================================================================================================================================#
@@ -20,12 +20,13 @@ class ShadeBake (BakePlugin):
     def name (self):
         return "face_shade"
 
-    def bake (self, height, mask, layout):
-        h2, m2, keep = rim_support(height, mask, RIM_OUT, RIM_KEEP)
-        sh = self.m_lit.foot_shade(h2, m2)
+    def bake (self, height, mask, layout, keep=None):
+        m2 = mask
+        keep_m = mask if keep is None else keep
+        sh = self.m_lit.foot_shade(height, m2)
         shade = sc.scalar_foot(sh, m2, invert=False)
         if shade is None:
-            th, tw = h2.shape
+            th, tw = height.shape
             shade = np.zeros((th, tw, 4), dtype=np.uint8)
             g = np.clip(np.rint(sh * 255.0), 0, 255).astype(np.uint8)
             on = m2 > 0
@@ -33,6 +34,6 @@ class ShadeBake (BakePlugin):
             shade[on, 1] = g[on]
             shade[on, 2] = g[on]
             shade[on, 3] = 255
-        return self.m_paint.paint_map(h2, keep, layout, shade, rim=False)
+        return self.m_paint.paint_map(height, keep_m, layout, shade, rim=False)
 
 #================================================================================================================================#

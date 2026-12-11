@@ -56,7 +56,8 @@ def get_lib ():
     lib.sp_face_lit.restype = None
     lib.sp_tex_foot.argtypes = [
         ctypes.c_int, ctypes.c_int, c_u8, ctypes.c_int, ctypes.c_int,
-        c_d, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, c_u8]
+        c_d, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+        ctypes.c_int, ctypes.c_int, ctypes.c_int, c_u8]
     lib.sp_tex_foot.restype = None
     lib.sp_gray_foot.argtypes = [c_d, c_u8, ctypes.c_int, ctypes.c_int, c_u8]
     lib.sp_gray_foot.restype = None
@@ -76,6 +77,15 @@ def get_lib ():
     lib.sp_extend_rgba.argtypes = [
         c_u8, c_u8, c_u8, ctypes.c_int, ctypes.c_int, ctypes.c_int, c_u8]
     lib.sp_extend_rgba.restype = None
+    lib.sp_borrow_support.argtypes = [
+        c_d, ctypes.c_int, ctypes.c_int, c_u8, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+        ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+        ctypes.c_int, ctypes.c_int, c_d, c_u8, c_u8]
+    lib.sp_borrow_support.restype = None
+    lib.sp_stamp_height.argtypes = [
+        c_d, c_u8, ctypes.c_int, ctypes.c_int, c_d, c_u8, ctypes.c_int, ctypes.c_int,
+        ctypes.c_int, ctypes.c_int]
+    lib.sp_stamp_height.restype = None
     _LIB = lib
     return _LIB
 
@@ -118,7 +128,8 @@ def face_lit (height, mask, lift_px, lx, ly, lz, intensity, ambient):
         float(intensity), float(ambient), _pd(out))
     return out
 
-def tex_foot (th, tw, tex_rgb, foot_shade, tile_uv, cell_r=0, cell_c=0, dx=50, dy=25):
+def tex_foot (th, tw, tex_rgb, foot_shade, tile_uv, cell_r=0, cell_c=0, dx=50, dy=25,
+              uv_pad=0, uv_w=0, uv_h=0):
     lib = get_lib()
     if lib is None:
         return None
@@ -128,10 +139,13 @@ def tex_foot (th, tw, tex_rgb, foot_shade, tile_uv, cell_r=0, cell_c=0, dx=50, d
     tex = np.ascontiguousarray(tex[:, :, :3], dtype=np.uint8)
     out = np.empty((th, tw, 4), dtype=np.uint8)
     sh = None if foot_shade is None else _f64(foot_shade)
+    uw = int(uv_w) if int(uv_w) > 0 else int(tw)
+    uh = int(uv_h) if int(uv_h) > 0 else int(th)
     lib.sp_tex_foot(
         int(th), int(tw), _pu(tex), int(tex.shape[0]), int(tex.shape[1]),
         ctypes.POINTER(ctypes.c_double)() if sh is None else _pd(sh),
-        1 if tile_uv else 0, int(cell_r), int(cell_c), int(dx), int(dy), _pu(out))
+        1 if tile_uv else 0, int(cell_r), int(cell_c), int(dx), int(dy),
+        int(uv_pad), uw, uh, _pu(out))
     return out
 
 def gray_foot (height, mask):
@@ -194,5 +208,33 @@ def extend_rgba (shade_foot, src_mask, dst_mask, passes=4):
         _pu(_u8(shade_foot)), _pu(_u8(src_mask)), _pu(_u8(dst_mask)),
         int(th), int(tw), int(passes), _pu(out))
     return out
+
+def borrow_support (tiles9, tile_h, tile_w, base_mask, pad, cell_r, cell_c, dx, dy,
+                    steps_out=4, keep_steps=1):
+    lib = get_lib()
+    if lib is None:
+        return None
+    th, tw = base_mask.shape
+    out_h = np.empty((th, tw), dtype=np.float64)
+    out_m2 = np.empty((th, tw), dtype=np.uint8)
+    out_keep = np.empty((th, tw), dtype=np.uint8)
+    packed = np.ascontiguousarray(tiles9, dtype=np.float64)
+    lib.sp_borrow_support(
+        _pd(packed), int(tile_h), int(tile_w), _pu(_u8(base_mask)),
+        int(th), int(tw), int(pad), int(cell_r), int(cell_c), int(dx), int(dy),
+        int(steps_out), int(keep_steps),
+        _pd(out_h), _pu(out_m2), _pu(out_keep))
+    return out_h, out_m2, out_keep
+
+def stamp_height (src_h, src_m, dst_h, dst_m, ox, oy):
+    lib = get_lib()
+    if lib is None:
+        return False
+    sh, sw = src_h.shape
+    dh, dw = dst_h.shape
+    lib.sp_stamp_height(
+        _pd(_f64(src_h)), _pu(_u8(src_m)), int(sh), int(sw),
+        _pd(_f64(dst_h)), _pu(_u8(dst_m)), int(dh), int(dw), int(ox), int(oy))
+    return True
 
 #================================================================================================================================#

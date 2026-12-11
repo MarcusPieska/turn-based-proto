@@ -142,11 +142,14 @@ void sp_face_lit (
 void sp_tex_foot (
 	int th, int tw, const uint8_t *tex, int tex_h, int tex_w,
 	const double *foot_shade, int tile_uv,
-	int cell_r, int cell_c, int dx, int dy, uint8_t *out_rgba)
+	int cell_r, int cell_c, int dx, int dy,
+	int uv_pad, int uv_w, int uv_h, uint8_t *out_rgba)
 {
 	int y, x;
-	double tcx = (double)tw * 0.5;
-	double tcy = (double)th * 0.5;
+	int uw = uv_w > 0 ? uv_w : tw;
+	int uh = uv_h > 0 ? uv_h : th;
+	double tcx = (double)uw * 0.5;
+	double tcy = (double)uh * 0.5;
 	double ddx = dx > 0 ? (double)dx : 1.0;
 	double ddy = dy > 0 ? (double)dy : 1.0;
 	for (y = 0; y < th; y++) {
@@ -160,12 +163,14 @@ void sp_tex_foot (
 				sx = (int)(u * (double)tex_w) % tex_w;
 				sy = (int)(v * (double)tex_h) % tex_h;
 			} else {
-				double ix = (double)(cell_c - cell_r) * ddx + ((double)x + 0.5 - tcx);
-				double iy = (double)(cell_c + cell_r) * ddy + ((double)y + 0.5 - tcy);
+				double lx = (double)x - (double)uv_pad;
+				double ly = (double)y - (double)uv_pad;
+				double ix = (double)(cell_c - cell_r) * ddx + (lx + 0.5 - tcx);
+				double iy = (double)(cell_c + cell_r) * ddy + (ly + 0.5 - tcy);
 				double bx = 0.5 * (ix / ddx + iy / ddy);
 				double by = 0.5 * (iy / ddy - ix / ddx);
-				sx = (int)floor(bx * (double)tw);
-				sy = (int)floor(by * (double)th);
+				sx = (int)floor(bx * (double)uw);
+				sy = (int)floor(by * (double)uh);
 				sx %= tex_w;
 				sy %= tex_h;
 			}
@@ -479,4 +484,147 @@ void sp_extend_rgba (
 		if (!any) break;
 	}
 	free(cur); free(nxt);
+}
+
+static void dilate1_mask (const uint8_t *src_m, int th, int tw, uint8_t *dst_m)
+{
+	int y, x;
+	const int dy[8] = {-1, -1, 1, 1, -2, -2, 2, 2};
+	const int dx[8] = {-1, 1, -1, 1, -1, 1, -1, 1};
+	memcpy(dst_m, src_m, (size_t)th * (size_t)tw);
+	for (y = 0; y < th; y++) {
+		for (x = 0; x < tw; x++) {
+			size_t i = (size_t)y * (size_t)tw + (size_t)x;
+			int k;
+			if (src_m[i]) continue;
+			for (k = 0; k < 8; k++) {
+				int yy = y + dy[k], xx = x + dx[k];
+				size_t j;
+				if (yy < 0 || xx < 0 || yy >= th || xx >= tw) continue;
+				j = (size_t)yy * (size_t)tw + (size_t)xx;
+				if (!src_m[j]) continue;
+				dst_m[i] = 255;
+				break;
+			}
+		}
+	}
+}
+
+static double sample_bilerp (const double *tile, int th, int tw, double x, double y)
+{
+	int x0, y0, x1, y1;
+	double fx, fy, v00, v10, v01, v11, a, b;
+	if (tw < 1 || th < 1) return 0.0;
+	if (x < 0.0) x = 0.0;
+	if (y < 0.0) y = 0.0;
+	if (x > (double)(tw - 1)) x = (double)(tw - 1);
+	if (y > (double)(th - 1)) y = (double)(th - 1);
+	x0 = (int)floor(x);
+	y0 = (int)floor(y);
+	x1 = x0 + 1; if (x1 >= tw) x1 = tw - 1;
+	y1 = y0 + 1; if (y1 >= th) y1 = th - 1;
+	fx = x - (double)x0;
+	fy = y - (double)y0;
+	v00 = tile[(size_t)y0 * (size_t)tw + (size_t)x0];
+	v10 = tile[(size_t)y0 * (size_t)tw + (size_t)x1];
+	v01 = tile[(size_t)y1 * (size_t)tw + (size_t)x0];
+	v11 = tile[(size_t)y1 * (size_t)tw + (size_t)x1];
+	a = v00 * (1.0 - fx) + v10 * fx;
+	b = v01 * (1.0 - fx) + v11 * fx;
+	return a * (1.0 - fy) + b * fy;
+}
+
+void sp_stamp_height (
+	const double *src_h, const uint8_t *src_m, int sh, int sw,
+	double *dst_h, uint8_t *dst_m, int dh, int dw, int ox, int oy)
+{
+	int y, x;
+	for (y = 0; y < sh; y++) {
+		int yy = oy + y;
+		if (yy < 0 || yy >= dh) continue;
+		for (x = 0; x < sw; x++) {
+			size_t si;
+			int xx;
+			if (!src_m[(size_t)y * (size_t)sw + (size_t)x]) continue;
+			xx = ox + x;
+			if (xx < 0 || xx >= dw) continue;
+			si = (size_t)y * (size_t)sw + (size_t)x;
+			dst_h[(size_t)yy * (size_t)dw + (size_t)xx] = src_h[si];
+			dst_m[(size_t)yy * (size_t)dw + (size_t)xx] = 255;
+		}
+	}
+}
+
+void sp_borrow_support (
+	const double *tiles9, int tile_h, int tile_w,
+	const uint8_t *base_mask, int th, int tw, int pad,
+	int cell_r, int cell_c, int dx, int dy,
+	int steps_out, int keep_steps,
+	double *out_h, uint8_t *out_m2, uint8_t *out_keep)
+{
+	size_t n = (size_t)th * (size_t)tw;
+	size_t tn = (size_t)tile_h * (size_t)tile_w;
+	uint8_t *ma = (uint8_t *)malloc(n);
+	uint8_t *mb = (uint8_t *)malloc(n);
+	uint8_t *keep = (uint8_t *)malloc(n);
+	int s, ks, y, x;
+	double tcx, tcy, ddx, ddy;
+	if (!ma || !mb || !keep) {
+		free(ma); free(mb); free(keep);
+		memset(out_h, 0, n * sizeof(double));
+		memcpy(out_m2, base_mask, n);
+		memcpy(out_keep, base_mask, n);
+		return;
+	}
+	memcpy(ma, base_mask, n);
+	memcpy(keep, ma, n);
+	ks = keep_steps;
+	if (ks < 0) ks = 0;
+	if (ks > steps_out) ks = steps_out;
+	for (s = 0; s < steps_out; s++) {
+		dilate1_mask(ma, th, tw, mb);
+		{ uint8_t *tm = ma; ma = mb; mb = tm; }
+		if (s + 1 == ks) memcpy(keep, ma, n);
+	}
+	if (ks == 0) memcpy(keep, base_mask, n);
+	memset(out_h, 0, n * sizeof(double));
+	tcx = (double)tile_w * 0.5;
+	tcy = (double)tile_h * 0.5;
+	ddx = dx > 0 ? (double)dx : 1.0;
+	ddy = dy > 0 ? (double)dy : 1.0;
+	for (y = 0; y < th; y++) {
+		for (x = 0; x < tw; x++) {
+			size_t i = (size_t)y * (size_t)tw + (size_t)x;
+			int lx, ly, oc, or_, dr, dc, tix;
+			double bx, by, ix, iy, xo, yo;
+			const double *tile;
+			if (!ma[i]) continue;
+			lx = x - pad;
+			ly = y - pad;
+			if (lx >= 0 && ly >= 0 && lx < tile_w && ly < tile_h && base_mask[i]) {
+				out_h[i] = tiles9[4 * tn + (size_t)ly * (size_t)tile_w + (size_t)lx];
+				continue;
+			}
+			ix = (double)(cell_c - cell_r) * ddx + ((double)lx + 0.5 - tcx);
+			iy = (double)(cell_c + cell_r) * ddy + ((double)ly + 0.5 - tcy);
+			bx = 0.5 * (ix / ddx + iy / ddy);
+			by = 0.5 * (iy / ddy - ix / ddx);
+			oc = (int)floor(bx + 0.5);
+			or_ = (int)floor(by + 0.5);
+			dr = or_ - cell_r;
+			dc = oc - cell_c;
+			if (dr < -1) dr = -1; if (dr > 1) dr = 1;
+			if (dc < -1) dc = -1; if (dc > 1) dc = 1;
+			oc = cell_c + dc;
+			or_ = cell_r + dr;
+			xo = (bx - by - (double)(oc - or_)) * ddx + tcx - 0.5;
+			yo = (bx + by - (double)(oc + or_)) * ddy + tcy - 0.5;
+			tix = (dr + 1) * 3 + (dc + 1);
+			tile = tiles9 + (size_t)tix * tn;
+			out_h[i] = sample_bilerp(tile, tile_h, tile_w, xo, yo);
+		}
+	}
+	memcpy(out_m2, ma, n);
+	memcpy(out_keep, keep, n);
+	free(ma); free(mb); free(keep);
 }

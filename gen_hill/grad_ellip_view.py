@@ -11,9 +11,7 @@ from tkinter import messagebox
 from PIL import Image, ImageTk
 import numpy as np
 
-from header import (
-    UNIT_W, UNIT_H, MAGENTA, GRAD_DIR, GRAD_EXT, GRAD_ALL,
-    GRAD_OUTER, GRAD_INNER, GRAD_NWSE, GRAD_NESW)
+from header import (UNIT_W, UNIT_H, MAGENTA, GRAD_DIR, GRAD_EXT, GRAD_ALL, GRAD_OUTER, GRAD_INNER, GRAD_NWSE, GRAD_NESW)
 from common import in_diam, make_mask, ensure_dir
 
 #================================================================================================================================#

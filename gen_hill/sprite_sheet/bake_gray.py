@@ -30,6 +30,6 @@ class HeightGrayBake (BakePlugin):
             shade[on, 1] = g[on]
             shade[on, 2] = g[on]
             shade[on, 3] = 255
-        return self.m_paint.paint_map(height, mask, layout, shade)
+        return self.m_paint.paint_map(height, mask, layout, shade, rim=False)
 
 #================================================================================================================================#

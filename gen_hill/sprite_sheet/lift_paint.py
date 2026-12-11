@@ -96,7 +96,7 @@ class LiftPainter:
     def lift_px (self, h):
         return int(max(0.0, float(h)) * self.m_lift + 0.5)
 
-    def paint_map (self, height, mask, layout, shade_foot, rim=True):
+    def paint_map (self, height, mask, layout, shade_foot, rim=False):
         if rim:
             _h2, m2, keep = rim_support(height, mask, RIM_OUT, RIM_KEEP)
             shade_foot = extend_rgba(shade_foot, mask, m2)

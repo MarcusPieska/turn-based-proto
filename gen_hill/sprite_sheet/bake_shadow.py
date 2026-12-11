@@ -20,7 +20,8 @@ class ShadowBake (BakePlugin):
     def name (self):
         return "shadow"
 
-    def bake (self, height, mask, layout):
+    def bake (self, height, mask, layout, keep=None):
+        keep_m = mask if keep is None else keep
         sh = self.m_sh.foot_shadow(height, mask)
         shade = sc.scalar_foot(sh, mask, invert=True)
         if shade is None:
@@ -32,6 +33,6 @@ class ShadowBake (BakePlugin):
             shade[on, 1] = g[on]
             shade[on, 2] = g[on]
             shade[on, 3] = 255
-        return self.m_paint.paint_map(height, mask, layout, shade)
+        return self.m_paint.paint_map(height, keep_m, layout, shade, rim=False)
 
 #================================================================================================================================#

@@ -8,6 +8,7 @@ sys.dont_write_bytecode = True
 import os
 import tkinter as tk
 from tkinter import messagebox, simpledialog
+import numpy as np
 from PIL import Image, ImageTk
 
 import rect_noise as rn
@@ -128,8 +129,7 @@ class WeightBar (tk.Canvas):
         x0, x1, y = self._track()
         if x1 <= x0:
             return
-        self.create_rectangle(x0, y - TRACK_H * 0.5, x1, y + TRACK_H * 0.5,
-                              fill="#666666", outline="")
+        self.create_rectangle(x0, y - TRACK_H * 0.5, x1, y + TRACK_H * 0.5, fill="#666666", outline="")
         pts = [0.0] + self.m_divs + [1.0]
         for i in range(self.m_n):
             xa = self._u_to_x(pts[i])
@@ -137,8 +137,7 @@ class WeightBar (tk.Canvas):
             cx = 0.5 * (xa + xb)
             lab = self.m_labs[i] if i < len(self.m_labs) else ""
             w = pts[i + 1] - pts[i]
-            self.create_text(cx, BAR_H - 10, text="%s  %.2f" % (lab, w),
-                             fill="#dddddd", font=("Helvetica", 9))
+            self.create_text(cx, BAR_H - 10, text="%s  %.2f" % (lab, w), fill="#dddddd", font=("Helvetica", 9))
         for i, u in enumerate(self.m_divs):
             x = self._u_to_x(u)
             self.create_oval(
@@ -298,8 +297,7 @@ class RectNoiseView:
             btn = tk.Button(cell, text=init, width=7, command=lambda k=i: self.on_cycle_mode(k))
             btn.pack(side=tk.LEFT)
             self.m_mode_btn.append(btn)
-        tk.Button(sbar, text="Update Weights", command=self.on_update_weights).pack(
-            side=tk.LEFT, padx=12)
+        tk.Button(sbar, text="Update Weights", command=self.on_update_weights).pack(side=tk.LEFT, padx=12)
         self.m_l_w = tk.Label(sbar, text="", anchor=tk.W)
         self.m_l_w.pack(side=tk.LEFT, padx=4)
         wrow = tk.Frame(self.m_root)
@@ -311,9 +309,9 @@ class RectNoiseView:
         body.pack(side=tk.TOP, fill=tk.BOTH, expand=True, padx=4, pady=4)
         left = tk.Frame(body)
         left.pack(side=tk.LEFT, padx=(0, 8))
-        tk.Label(left, text="400x400 tile (scale 1.0)  →  800x800 (2x2)").pack(side=tk.TOP, anchor=tk.W)
-        self.m_can = tk.Canvas(
-            left, width=rn.VIEW, height=rn.VIEW, bg="#202020", highlightthickness=1)
+        self.m_l_tile = tk.Label(left, text="400x400 aggregate tile  →  800x800 (2x2)", anchor=tk.W)
+        self.m_l_tile.pack(side=tk.TOP, anchor=tk.W)
+        self.m_can = tk.Canvas(left, width=rn.VIEW, height=rn.VIEW, bg="#202020", highlightthickness=1)
         self.m_can.pack(side=tk.TOP)
         right = tk.Frame(body)
         right.pack(side=tk.LEFT)
@@ -479,6 +477,7 @@ class RectNoiseView:
         var.set(nxt)
         self.m_mode_btn[i].config(text=nxt)
         self._sync_weight_bar()
+        self._rebuild_tile()
 
     def on_update_weights (self):
         en = self._enabled_scales()
@@ -495,6 +494,7 @@ class RectNoiseView:
                 j += 1
         self.m_weights = full
         self._sync_weight_lab()
+        self._rebuild_tile()
         self._rebuild_diam()
 
     def _active_arrs_w (self):
@@ -519,6 +519,15 @@ class RectNoiseView:
         if wsum <= 1e-12:
             return [], []
         return arrs, [w / wsum for w in wts]
+
+    def _blend_tile (self):
+        arrs, wts = self._active_arrs_w()
+        if not arrs:
+            return self.m_arr, 0
+        acc = np.zeros(arrs[0].shape, dtype=np.float64)
+        for a, w in zip(arrs, wts):
+            acc += np.asarray(a, dtype=np.float64) * float(w)
+        return acc, len(arrs)
 
     def _load_noise (self):
         self.m_layers = rn.cached_layers(self.m_seed, rn.TILE, rn.FREQ, rn.SCALES, False)
@@ -694,13 +703,20 @@ class RectNoiseView:
         self.m_root.title("Rect Perlin → Diamond + Mate × Curve  [%s]" % self.m_cfg_name)
         messagebox.showinfo("Save Cfg", "Wrote\n%s" % path, parent=self.m_root)
 
-    def rebuild (self):
-        self.m_img = rn.build_view(self.m_arr, rn.VIEW, rn.TILE)
+    def _rebuild_tile (self):
+        arr, n = self._blend_tile()
+        if arr is None:
+            return
+        self.m_l_tile.config(text="400x400 aggregate (%d scales)  →  800x800 (2x2)" % max(1, n))
+        self.m_img = rn.build_view(arr, rn.VIEW, rn.TILE)
         self.m_can.delete("all")
         self.m_photo = ImageTk.PhotoImage(self.m_img)
         self.m_can.create_image(0, 0, image=self.m_photo, anchor=tk.NW)
         self.m_can.create_line(rn.TILE, 0, rn.TILE, rn.VIEW, fill="#cc4444", width=1)
         self.m_can.create_line(0, rn.TILE, rn.VIEW, rn.TILE, fill="#cc4444", width=1)
+
+    def rebuild (self):
+        self._rebuild_tile()
         self._rebuild_diam()
 
     def _rebuild_diam (self):

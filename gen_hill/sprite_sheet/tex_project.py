@@ -10,7 +10,7 @@ from PIL import Image
 
 from header import MAGENTA, TILE_DX, TILE_DY
 from sprite_sheet.bake_base import BakePlugin
-from sprite_sheet.lift_paint import (LiftPainter, FaceLit, rim_support, RIM_OUT, RIM_KEEP)
+from sprite_sheet.lift_paint import LiftPainter, FaceLit
 from sprite_sheet.layout import SheetLayout
 import sprite_sheet.sprite_c as sc
 
@@ -32,6 +32,9 @@ class TexProjectBake (BakePlugin):
         self.m_cc = 0
         self.m_dx = TILE_DX
         self.m_dy = TILE_DY
+        self.m_uv_pad = 0
+        self.m_uv_w = 0
+        self.m_uv_h = 0
 
     def name (self):
         return "tex_project"
@@ -39,30 +42,37 @@ class TexProjectBake (BakePlugin):
     def set_shade (self, foot_shade):
         self.m_foot_sh = None if foot_shade is None else np.asarray(foot_shade, dtype=np.float64)
 
-    def set_cell (self, r, c, dx=None, dy=None):
+    def set_cell (self, r, c, dx=None, dy=None, uv_pad=0, uv_w=0, uv_h=0):
         self.m_cr = int(r)
         self.m_cc = int(c)
         if dx is not None:
             self.m_dx = int(dx)
         if dy is not None:
             self.m_dy = int(dy)
+        self.m_uv_pad = int(uv_pad)
+        self.m_uv_w = int(uv_w)
+        self.m_uv_h = int(uv_h)
 
-    def bake (self, height, mask, layout):
-        h2, m2, keep = rim_support(height, mask, RIM_OUT, RIM_KEEP)
-        th, tw = h2.shape[0], h2.shape[1]
+    def bake (self, height, mask, layout, keep=None):
+        m2 = mask
+        keep_m = mask if keep is None else keep
+        th, tw = height.shape[0], height.shape[1]
+        uv_w = self.m_uv_w if self.m_uv_w > 0 else tw
+        uv_h = self.m_uv_h if self.m_uv_h > 0 else th
+        uv_pad = self.m_uv_pad
         if self.m_lit is not None:
-            sh = self.m_lit.foot_shade(h2, m2)
+            sh = self.m_lit.foot_shade(height, m2)
         else:
             sh = self.m_foot_sh
         shade = sc.tex_foot(
             th, tw, self.m_tex, sh, self.m_tile_uv,
-            self.m_cr, self.m_cc, self.m_dx, self.m_dy)
+            self.m_cr, self.m_cc, self.m_dx, self.m_dy, uv_pad, uv_w, uv_h)
         if shade is None:
             tex = self.m_tex
             tht, twt = tex.shape[0], tex.shape[1]
             shade = np.zeros((th, tw, 4), dtype=np.uint8)
             ys, xs = np.nonzero(m2)
-            tcx, tcy = tw * 0.5, th * 0.5
+            tcx, tcy = uv_w * 0.5, uv_h * 0.5
             ddx = float(self.m_dx) if self.m_dx > 0 else 1.0
             ddy = float(self.m_dy) if self.m_dy > 0 else 1.0
             for i in range(ys.size):
@@ -73,12 +83,14 @@ class TexProjectBake (BakePlugin):
                     sx = int(u * twt) % twt
                     sy = int(v * tht) % tht
                 else:
-                    ix = (self.m_cc - self.m_cr) * ddx + (x + 0.5 - tcx)
-                    iy = (self.m_cc + self.m_cr) * ddy + (y + 0.5 - tcy)
+                    lx = float(x) - float(uv_pad)
+                    ly = float(y) - float(uv_pad)
+                    ix = (self.m_cc - self.m_cr) * ddx + (lx + 0.5 - tcx)
+                    iy = (self.m_cc + self.m_cr) * ddy + (ly + 0.5 - tcy)
                     bx = 0.5 * (ix / ddx + iy / ddy)
                     by = 0.5 * (iy / ddy - ix / ddx)
-                    sx = int(math.floor(bx * tw)) % twt
-                    sy = int(math.floor(by * th)) % tht
+                    sx = int(math.floor(bx * uv_w)) % twt
+                    sy = int(math.floor(by * uv_h)) % tht
                 if sx < 0:
                     sx += twt
                 if sy < 0:
@@ -88,7 +100,7 @@ class TexProjectBake (BakePlugin):
                     s = float(sh[y, x])
                     r, g, b = r * s, g * s, b * s
                 shade[y, x] = (int(r + 0.5), int(g + 0.5), int(b + 0.5), 255)
-        return self.m_paint.paint_map(h2, keep, layout, shade, rim=False)
+        return self.m_paint.paint_map(height, keep_m, layout, shade, rim=False)
 
 #================================================================================================================================#
 #=> - Decode magenta-keyed atlases -
@@ -213,6 +225,11 @@ def layout_from_manifest (path):
         tile_h=int(d.get("tile_h", 50)),
         pad_top=int(d.get("pad_top", 16)),
         n_rows=int(d.get("n_rows", 16)),
-        n_cols=int(d.get("n_cols", 16))), d
+        n_cols=int(d.get("n_cols", 16)),
+        gap_x=int(d.get("gap_x", 0)),
+        diam_w=int(d.get("diam_w", d.get("cell_w", 100))),
+        diam_h=int(d.get("diam_h", d.get("tile_h", 50))),
+        pix_pad=int(d.get("pix_pad", 0)),
+        super_n=int(d.get("super_n", 1))), d
 
 #================================================================================================================================#
