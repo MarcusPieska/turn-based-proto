@@ -15,12 +15,18 @@ from PIL import Image, ImageTk
 
 from header import MATE_N, TILE_DX, TILE_DY
 from sprite_sheet.board_view import (
-    SHEET_ROOT, BOARD_N, ZOOM_MIN, ZOOM_MAX, DRAG_MIN,
+    SHEET_ROOT, ZOOM_MIN, ZOOM_MAX, DRAG_MIN,
     load_sheet, cell_rgba, make_flat, mate_from_hills, board_size, hit_tile, iso_xy)
 from sprite_sheet.large_bake import _QUAD_EXTERNAL
 from sprite_sheet.mixed_s2_bake import DIR_OFF, EXT_OFF, EXT_S2, EXT_S1, N_EXT_COLS
 import mate_board as mb
 import rect_noise as rn
+
+#================================================================================================================================#
+#=> - Board size (8 / 16 / 32 for s2 / s4 period checks) -
+#================================================================================================================================#
+
+MIXED_BOARD_N = 16
 
 #================================================================================================================================#
 #=> - Sheet pick helpers -
@@ -84,10 +90,11 @@ class MixedBoardView:
     def __init__ (self):
         self.m_root = tk.Tk()
         self.m_root.title("Mixed Board (s1 + carved s2)")
-        self.m_n = BOARD_N
+        self.m_n = MIXED_BOARD_N
         self.m_zoom = 2
         self.m_wrap = tk.BooleanVar(value=False)
         self.m_use_mate = tk.BooleanVar(value=True)
+        self.m_recur_mate = tk.BooleanVar(value=False)
         self.m_hills = [[0 for _ in range(self.m_n)] for _ in range(self.m_n)]
         self.m_lay1 = None
         self.m_lay2 = None
@@ -99,7 +106,9 @@ class MixedBoardView:
         self.m_dir2 = ""
         self.m_fabric = rn.FABRIC
         self.m_photo = None
+        self.m_overlays = []
         self.m_cache = {}
+        self.m_zcache = {}
         self.m_mate_name = mb.get_active()
         self.m_mate_board = mb.load_board(self.m_mate_name)
         self.m_pan_x = 0
@@ -109,6 +118,11 @@ class MixedBoardView:
         self.m_dx0 = self.m_dy0 = 0
         self.m_px0 = self.m_py0 = 0
         self.m_view = None
+        self.m_min_x = 0
+        self.m_min_y = 0
+        self.m_pad = 0
+        self.m_bw = 0
+        self.m_bh = 0
         self.m_s1_names = list_s1_sheets()
         self.m_s2_names = list_s2_unit_sheets()
         mates = mb.list_boards()
@@ -136,6 +150,9 @@ class MixedBoardView:
         self.m_mate_dd.bind("<<ComboboxSelected>>", self.on_mate_pick)
         tk.Button(bar, text="Reload Mate", command=self.on_mate_reload).pack(side=tk.LEFT, padx=2)
         tk.Checkbutton(bar, text="Use mate map", variable=self.m_use_mate, command=self.redraw).pack(
+            side=tk.LEFT, padx=4)
+        tk.Checkbutton(
+            bar, text="Recursive Mating", variable=self.m_recur_mate, command=self.redraw).pack(
             side=tk.LEFT, padx=4)
         tk.Button(bar, text="Zoom -", width=8, command=self.on_zoom_out).pack(side=tk.LEFT, padx=8)
         tk.Button(bar, text="Zoom +", width=8, command=self.on_zoom_in).pack(side=tk.LEFT, padx=2)
@@ -176,6 +193,7 @@ class MixedBoardView:
         self.m_mate_board = mb.load_board(name)
         self.m_mate_dd["values"] = mb.list_boards()
         self.m_cache = {}
+        self.m_zcache = {}
         self.redraw()
 
     def on_zoom_in (self):
@@ -220,18 +238,17 @@ class MixedBoardView:
         if self.m_dragged:
             self.m_dragged = False
             return
-        if self.m_lay1 is None:
+        if self.m_lay1 is None or self.m_view is None:
             return
         z = self.m_zoom
-        iw, ih = self.m_lay1.m_cw * z, self.m_lay1.m_ch * z
-        _bw, _bh, min_x, min_y, pad = board_size(self.m_n, z, iw, ih)
         hit = hit_tile(
-            ev.x, ev.y, self.m_n, z, self.m_pan_x, self.m_pan_y, min_x, min_y, pad)
+            ev.x, ev.y, self.m_n, z, self.m_pan_x, self.m_pan_y,
+            self.m_min_x, self.m_min_y, self.m_pad)
         if hit is None:
             return
         r, c = hit
         self.m_hills[r][c] = 0 if self.m_hills[r][c] else 1
-        self.redraw()
+        self.redraw_dirty([(r, c)])
 
     def on_reload (self):
         n1 = self.m_s1_v.get().strip()
@@ -262,6 +279,7 @@ class MixedBoardView:
         self.m_dir2, self.m_lay2, self.m_meta2, self.m_sheet2 = d2, lay2, meta2, sheet2
         self.m_fabric = fabric
         self.m_cache = {}
+        self.m_zcache = {}
         self.m_pan_x = self.m_pan_y = 0
         self.m_s1_names = list_s1_sheets()
         self.m_s2_names = list_s2_unit_sheets()
@@ -303,6 +321,9 @@ class MixedBoardView:
                 br = (sr // 2) % bn
                 bc = (sc // 2) % bn
                 if not mb.edge_on(self.m_mate_board, br, bc, d, bn):
+                    if (self.m_recur_mate.get() and mb.edge_on(
+                            self.m_mate_board, int(r) % bn, int(c) % bn, d, bn)):
+                        return EXT_S1
                     return EXT_OFF
             else:
                 if not mb.edge_on(self.m_mate_board, int(r) % bn, int(c) % bn, d, bn):
@@ -328,7 +349,7 @@ class MixedBoardView:
             if key not in self.m_cache:
                 self.m_cache[key] = make_flat(
                     self.m_fabric, lay1.m_dw, lay1.m_dh, lay1.m_pad, br, bc, TILE_DX, TILE_DY)
-            return self.m_cache[key], lay1
+            return key, self.m_cache[key], lay1
         sr, sc = (r // 2) * 2, (c // 2) * 2
         if self.m_lay2 is not None and self.m_sheet2 is not None and self._block_complete(sr, sc):
             lay2 = self.m_lay2
@@ -338,7 +359,7 @@ class MixedBoardView:
             key = ("s2", row, col)
             if key not in self.m_cache:
                 self.m_cache[key] = cell_rgba(self.m_sheet2, lay2, row, col)
-            return self.m_cache[key], lay2
+            return key, self.m_cache[key], lay2
         mate = mate_from_hills(
             self.m_hills, r, c, self.m_n, self.m_wrap.get(),
             self.m_mate_board, self.m_use_mate.get(), 1)
@@ -347,7 +368,68 @@ class MixedBoardView:
         key = ("s1", row, col)
         if key not in self.m_cache:
             self.m_cache[key] = cell_rgba(self.m_sheet1, lay1, row, col)
-        return self.m_cache[key], lay1
+        return key, self.m_cache[key], lay1
+
+    def _zoomed (self, key, spr, z):
+        zk = (key, z)
+        hit = self.m_zcache.get(zk)
+        if hit is not None:
+            return hit
+        if z == 1:
+            self.m_zcache[zk] = spr
+            return spr
+        nw, nh = spr.shape[1] * z, spr.shape[0] * z
+        img = np.array(Image.fromarray(spr, "RGBA").resize((nw, nh), Image.NEAREST))
+        self.m_zcache[zk] = img
+        return img
+
+    def _foot_cy (self, spr_lay, hill, z):
+        if hill:
+            foot_cy0 = spr_lay.m_pad + spr_lay.m_pp + spr_lay.m_dh // 2
+        else:
+            foot_cy0 = spr_lay.m_pad + spr_lay.m_dh // 2
+        return foot_cy0 * z
+
+    def _cell_blit_xy (self, r, c, img, foot_cy):
+        z = self.m_zoom
+        x, y = iso_xy(c, r, z)
+        cx = int((x - self.m_min_x) + self.m_pad)
+        cy = int((y - self.m_min_y) + self.m_pad)
+        return cx - img.shape[1] // 2, cy - int(foot_cy)
+
+    def _affected_cells (self, seeds):
+        out = set()
+        n = self.m_n
+        for r0, c0 in seeds:
+            for dr in range(-3, 4):
+                for dc in range(-3, 4):
+                    rr, cc = int(r0) + dr, int(c0) + dc
+                    if 0 <= rr < n and 0 <= cc < n:
+                        out.add((rr, cc))
+        return out
+
+    def _blit_cell (self, canvas, r, c):
+        z = self.m_zoom
+        key, spr, spr_lay = self.sprite_for(r, c)
+        img = self._zoomed(key, spr, z)
+        foot_cy = self._foot_cy(spr_lay, self.m_hills[r][c], z)
+        ox, oy = self._cell_blit_xy(r, c, img, foot_cy)
+        self._blit(canvas, img, ox, oy)
+        return ox, oy, img.shape[1], img.shape[0]
+
+    def _status (self):
+        n_hill = 0
+        n_s2 = 0
+        for r in range(self.m_n):
+            for c in range(self.m_n):
+                if not self.m_hills[r][c]:
+                    continue
+                n_hill += 1
+                if self._block_complete((r // 2) * 2, (c // 2) * 2):
+                    n_s2 += 1
+        s2n = os.path.basename(self.m_dir2) if self.m_dir2 else "-"
+        self.m_l.config(text="%s + %s  hills=%d  s2=%d" % (
+            os.path.basename(self.m_dir1), s2n, n_hill, n_s2 // 4))
 
     def redraw (self):
         if self.m_lay1 is None or self.m_sheet1 is None:
@@ -356,49 +438,106 @@ class MixedBoardView:
         self.m_l_zoom.config(text="x%d" % z)
         lay = self.m_lay1
         bw, bh, min_x, min_y, pad = board_size(self.m_n, z, lay.m_cw * z, lay.m_ch * z)
+        self.m_bw, self.m_bh = bw, bh
+        self.m_min_x, self.m_min_y, self.m_pad = min_x, min_y, pad
         self.m_can.config(width=bw, height=bh)
         canvas = np.zeros((bh, bw, 4), dtype=np.uint8)
         canvas[:, :, 3] = 255
         canvas[:, :, 0:3] = 42
         order = [(c, r) for r in range(self.m_n) for c in range(self.m_n)]
         order.sort(key=lambda t: (t[0] + t[1], -t[0]))
-        n_hill = 0
-        n_s2 = 0
         for c, r in order:
-            spr, spr_lay = self.sprite_for(r, c)
-            if self.m_hills[r][c]:
-                n_hill += 1
-                if self._block_complete((r // 2) * 2, (c // 2) * 2):
-                    n_s2 += 1
-                foot_cy0 = spr_lay.m_pad + spr_lay.m_pp + spr_lay.m_dh // 2
-            else:
-                foot_cy0 = spr_lay.m_pad + spr_lay.m_dh // 2
-            img = spr
-            foot_cy = foot_cy0
-            if z != 1:
-                nw, nh = spr.shape[1] * z, spr.shape[0] * z
-                img = np.array(Image.fromarray(spr, "RGBA").resize((nw, nh), Image.NEAREST))
-                foot_cy = foot_cy0 * z
-            x, y = iso_xy(c, r, z)
-            cx = int((x - min_x) + pad)
-            cy = int((y - min_y) + pad)
-            self._blit(canvas, img, cx - img.shape[1] // 2, cy - int(foot_cy))
+            self._blit_cell(canvas, r, c)
         self.m_view = canvas
-        s2n = os.path.basename(self.m_dir2) if self.m_dir2 else "-"
-        self.m_l.config(text="%s + %s  hills=%d  s2=%d" % (
-            os.path.basename(self.m_dir1), s2n, n_hill, n_s2 // 4))
+        self._status()
         self._blit_view()
+
+    def redraw_dirty (self, seeds):
+        if self.m_view is None or self.m_lay1 is None:
+            self.redraw()
+            return
+        aff = self._affected_cells(seeds)
+        if not aff:
+            return
+        n = self.m_n
+        z = self.m_zoom
+        x0 = y0 = 10 ** 9
+        x1 = y1 = -10 ** 9
+        for r, c in aff:
+            key, spr, spr_lay = self.sprite_for(r, c)
+            img = self._zoomed(key, spr, z)
+            foot_cy = self._foot_cy(spr_lay, self.m_hills[r][c], z)
+            ox, oy = self._cell_blit_xy(r, c, img, foot_cy)
+            x0 = min(x0, ox)
+            y0 = min(y0, oy)
+            x1 = max(x1, ox + img.shape[1])
+            y1 = max(y1, oy + img.shape[0])
+        x0 = max(0, x0)
+        y0 = max(0, y0)
+        x1 = min(self.m_bw, x1)
+        y1 = min(self.m_bh, y1)
+        if x0 >= x1 or y0 >= y1:
+            return
+        rects = {}
+        redraw = []
+        for r in range(n):
+            for c in range(n):
+                key, spr, spr_lay = self.sprite_for(r, c)
+                img = self._zoomed(key, spr, z)
+                foot_cy = self._foot_cy(spr_lay, self.m_hills[r][c], z)
+                ox, oy = self._cell_blit_xy(r, c, img, foot_cy)
+                if ox >= x1 or oy >= y1 or ox + img.shape[1] <= x0 or oy + img.shape[0] <= y0:
+                    continue
+                rects[(r, c)] = (ox, oy, img)
+                redraw.append((r, c))
+        canvas = self.m_view
+        canvas[y0:y1, x0:x1, 0:3] = 42
+        canvas[y0:y1, x0:x1, 3] = 255
+        redraw.sort(key=lambda t: (t[0] + t[1], -t[1]))
+        for r, c in redraw:
+            ox, oy, img = rects[(r, c)]
+            self._blit_clip(canvas, img, ox, oy, x0, y0, x1, y1)
+        self._status()
+        self._blit_view_dirty(x0, y0, x1, y1)
+
+    def _blit_clip (self, dst, src, ox, oy, cx0, cy0, cx1, cy1):
+        ch, cw = src.shape[0], src.shape[1]
+        y0, y1 = max(0, oy, cy0), min(dst.shape[0], oy + ch, cy1)
+        x0, x1 = max(0, ox, cx0), min(dst.shape[1], ox + cw, cx1)
+        if y0 >= y1 or x0 >= x1:
+            return
+        sy0, sx0 = y0 - oy, x0 - ox
+        patch = src[sy0:sy0 + (y1 - y0), sx0:sx0 + (x1 - x0)]
+        a = patch[:, :, 3] > 0
+        d = dst[y0:y1, x0:x1]
+        d[a] = patch[a]
 
     def _blit_view (self):
         if self.m_view is None:
             return
-        shown = np.zeros_like(self.m_view)
-        shown[:, :, 0:3] = 42
-        shown[:, :, 3] = 255
-        self._blit(shown, self.m_view, int(self.m_pan_x), int(self.m_pan_y))
+        px, py = int(self.m_pan_x), int(self.m_pan_y)
+        if px == 0 and py == 0:
+            shown = self.m_view
+        else:
+            shown = np.zeros_like(self.m_view)
+            shown[:, :, 0:3] = 42
+            shown[:, :, 3] = 255
+            self._blit(shown, self.m_view, px, py)
+        self.m_overlays = []
         self.m_photo = ImageTk.PhotoImage(Image.fromarray(shown, "RGBA"))
         self.m_can.delete("all")
         self.m_can.create_image(0, 0, image=self.m_photo, anchor=tk.NW)
+
+    def _blit_view_dirty (self, x0, y0, x1, y1):
+        if self.m_view is None:
+            return
+        if (self.m_photo is None or int(self.m_pan_x) != 0 or int(self.m_pan_y) != 0
+                or len(self.m_overlays) >= 16):
+            self._blit_view()
+            return
+        patch = ImageTk.PhotoImage(Image.fromarray(self.m_view[y0:y1, x0:x1], "RGBA"))
+        self.m_overlays.append(patch)
+        self.m_can.create_image(x0, y0, image=patch, anchor=tk.NW)
 
     def _blit (self, dst, src, ox, oy):
         ch, cw = src.shape[0], src.shape[1]
