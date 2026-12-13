@@ -1,7 +1,7 @@
 #================================================================================================================================#
-#=> - Mixed board: s1 units, swap to carved s2 unit quads when aligned 2x2 is all-hills -
+#=> - Mixed board: s1 → s2 (2x2) → s4 (4x4) carved units; recursive mating on mixed sheets -
 #================================================================================================================================#
-# Uses carved s2 sprites (super_n==2 unit diamonds), not *-large multi-tile sprites.
+# Uses carved unit sprites (super_n 2/4), not *-large multi-tile sprites.
 #================================================================================================================================#
 
 import os
@@ -19,6 +19,9 @@ from sprite_sheet.board_view import (
     load_sheet, cell_rgba, make_flat, mate_from_hills, board_size, hit_tile, iso_xy)
 from sprite_sheet.large_bake import _QUAD_EXTERNAL
 from sprite_sheet.mixed_s2_bake import DIR_OFF, EXT_OFF, EXT_S2, EXT_S1, N_EXT_COLS
+from sprite_sheet.mixed_s4_bake import (
+    EXT_S4, EXT_S2 as S4_EXT_S2, EXT_S1 as S4_EXT_S1, N_EXT_COLS as N_S4_COLS,
+    N_EXT_MODES as N_S4_MODES)
 import mate_board as mb
 import rect_noise as rn
 
@@ -73,6 +76,24 @@ def list_s2_unit_sheets ():
             out.append(name)
     return out
 
+def list_s4_unit_sheets ():
+    out = []
+    if not os.path.isdir(SHEET_ROOT):
+        return out
+    for name in sorted(os.listdir(SHEET_ROOT)):
+        if name.endswith("-large"):
+            continue
+        d = os.path.join(SHEET_ROOT, name)
+        if not os.path.isfile(os.path.join(d, "manifest.cfg")):
+            continue
+        try:
+            _d, lay, meta, _s, _f = load_sheet(name)
+        except Exception:
+            continue
+        if _meta_super(meta, lay) == 4:
+            out.append(name)
+    return out
+
 def _prefer (names, needle):
     hit = [n for n in names if needle in n]
     return hit[0] if hit else (names[0] if names else "")
@@ -82,6 +103,9 @@ def _is_mixed_s2 (meta, lay):
         return True
     return lay is not None and int(lay.m_cols) == N_EXT_COLS
 
+def _is_mixed_s4 (meta, lay):
+    return meta.get("sheet_kind", "").startswith("mixed_s4")
+
 #================================================================================================================================#
 #=> - View -
 #================================================================================================================================#
@@ -89,7 +113,7 @@ def _is_mixed_s2 (meta, lay):
 class MixedBoardView:
     def __init__ (self):
         self.m_root = tk.Tk()
-        self.m_root.title("Mixed Board (s1 + carved s2)")
+        self.m_root.title("Mixed Board (s1 + s2 + s4)")
         self.m_n = MIXED_BOARD_N
         self.m_zoom = 2
         self.m_wrap = tk.BooleanVar(value=False)
@@ -98,12 +122,16 @@ class MixedBoardView:
         self.m_hills = [[0 for _ in range(self.m_n)] for _ in range(self.m_n)]
         self.m_lay1 = None
         self.m_lay2 = None
+        self.m_lay4 = None
         self.m_meta1 = {}
         self.m_meta2 = {}
+        self.m_meta4 = {}
         self.m_sheet1 = None
         self.m_sheet2 = None
+        self.m_sheet4 = None
         self.m_dir1 = ""
         self.m_dir2 = ""
+        self.m_dir4 = ""
         self.m_fabric = rn.FABRIC
         self.m_photo = None
         self.m_overlays = []
@@ -125,22 +153,31 @@ class MixedBoardView:
         self.m_bh = 0
         self.m_s1_names = list_s1_sheets()
         self.m_s2_names = list_s2_unit_sheets()
+        self.m_s4_names = list_s4_unit_sheets()
         mates = mb.list_boards()
         bar = tk.Frame(self.m_root)
         bar.pack(side=tk.TOP, fill=tk.X, padx=4, pady=4)
         tk.Label(bar, text="S1").pack(side=tk.LEFT, padx=(2, 2))
         self.m_s1_v = tk.StringVar(value=_prefer(self.m_s1_names, "s1-tuned"))
         self.m_s1_dd = ttk.Combobox(
-            bar, textvariable=self.m_s1_v, values=self.m_s1_names, width=18, state="readonly")
+            bar, textvariable=self.m_s1_v, values=self.m_s1_names, width=16, state="readonly")
         self.m_s1_dd.pack(side=tk.LEFT, padx=2)
         self.m_s1_dd.bind("<<ComboboxSelected>>", self.on_pick)
-        tk.Label(bar, text="S2").pack(side=tk.LEFT, padx=(8, 2))
+        tk.Label(bar, text="S2").pack(side=tk.LEFT, padx=(6, 2))
         self.m_s2_v = tk.StringVar(
             value=_prefer(self.m_s2_names, "mixed") or _prefer(self.m_s2_names, "s2-tuned"))
         self.m_s2_dd = ttk.Combobox(
-            bar, textvariable=self.m_s2_v, values=self.m_s2_names, width=18, state="readonly")
+            bar, textvariable=self.m_s2_v, values=self.m_s2_names, width=16, state="readonly")
         self.m_s2_dd.pack(side=tk.LEFT, padx=2)
         self.m_s2_dd.bind("<<ComboboxSelected>>", self.on_pick)
+        tk.Label(bar, text="S4").pack(side=tk.LEFT, padx=(6, 2))
+        self.m_s4_v = tk.StringVar(
+            value=_prefer(self.m_s4_names, "mixed") or _prefer(self.m_s4_names, "s4")
+            or _prefer(self.m_s4_names, "s3-tuned"))
+        self.m_s4_dd = ttk.Combobox(
+            bar, textvariable=self.m_s4_v, values=self.m_s4_names, width=16, state="readonly")
+        self.m_s4_dd.pack(side=tk.LEFT, padx=2)
+        self.m_s4_dd.bind("<<ComboboxSelected>>", self.on_pick)
         tk.Button(bar, text="Reload", command=self.on_reload).pack(side=tk.LEFT, padx=2)
         tk.Label(bar, text="Mate").pack(side=tk.LEFT, padx=(8, 2))
         self.m_mate_v = tk.StringVar(value=self.m_mate_name)
@@ -169,7 +206,7 @@ class MixedBoardView:
         body.pack(side=tk.TOP, fill=tk.BOTH, expand=True, padx=4, pady=4)
         tk.Label(
             body,
-            text="Click: unit hill. Full 2x2 → s2 quads. Mixed sheet: ext edges off/s2/s1 via C max s1-B.").pack(
+            text="Click: unit hill. 2x2→s2, 4x4→s4. Recursive Mating: s4→s2→s1 on mixed sheets.").pack(
             side=tk.TOP, anchor=tk.W)
         self.m_can = tk.Canvas(body, bg="#2a2a2a", highlightthickness=1)
         self.m_can.pack(side=tk.TOP)
@@ -253,6 +290,7 @@ class MixedBoardView:
     def on_reload (self):
         n1 = self.m_s1_v.get().strip()
         n2 = self.m_s2_v.get().strip()
+        n4 = self.m_s4_v.get().strip()
         if not n1:
             return
         try:
@@ -275,23 +313,39 @@ class MixedBoardView:
                     "S2 Sheet", "need carved unit s2 (super_n==2), not *-large",
                     parent=self.m_root)
                 return
+        d4 = lay4 = meta4 = sheet4 = None
+        if n4:
+            try:
+                d4, lay4, meta4, sheet4, _f4 = load_sheet(n4)
+            except Exception as ex:
+                messagebox.showerror("S4 Sheet", str(ex), parent=self.m_root)
+                return
+            if _meta_super(meta4, lay4) != 4:
+                messagebox.showerror(
+                    "S4 Sheet", "need carved unit s4 (super_n==4), not *-large",
+                    parent=self.m_root)
+                return
         self.m_dir1, self.m_lay1, self.m_meta1, self.m_sheet1 = d1, lay1, meta1, sheet1
         self.m_dir2, self.m_lay2, self.m_meta2, self.m_sheet2 = d2, lay2, meta2, sheet2
+        self.m_dir4, self.m_lay4, self.m_meta4, self.m_sheet4 = d4, lay4, meta4, sheet4
         self.m_fabric = fabric
         self.m_cache = {}
         self.m_zcache = {}
         self.m_pan_x = self.m_pan_y = 0
         self.m_s1_names = list_s1_sheets()
         self.m_s2_names = list_s2_unit_sheets()
+        self.m_s4_names = list_s4_unit_sheets()
         self.m_s1_dd["values"] = self.m_s1_names
         self.m_s2_dd["values"] = self.m_s2_names
+        self.m_s4_dd["values"] = self.m_s4_names
         self.redraw()
 
-    def _block_complete (self, sr, sc):
-        if sr < 0 or sc < 0 or sr + 2 > self.m_n or sc + 2 > self.m_n:
+    def _block_complete (self, sr, sc, step=2):
+        step = int(step)
+        if sr < 0 or sc < 0 or sr + step > self.m_n or sc + step > self.m_n:
             return False
-        for dr in range(2):
-            for dc in range(2):
+        for dr in range(step):
+            for dc in range(step):
                 if not self.m_hills[sr + dr][sc + dc]:
                     return False
         return True
@@ -305,6 +359,20 @@ class MixedBoardView:
             return None
         return nr, nc
 
+    def _mate_unit (self, r, c, d):
+        if not self.m_use_mate.get() or self.m_mate_board is None:
+            return True
+        bn = len(self.m_mate_board)
+        return mb.edge_on(self.m_mate_board, int(r) % bn, int(c) % bn, d, bn)
+
+    def _mate_super (self, sr, sc, d, step):
+        if not self.m_use_mate.get() or self.m_mate_board is None:
+            return True
+        bn = len(self.m_mate_board)
+        br = (int(sr) // int(step)) % bn
+        bc = (int(sc) // int(step)) % bn
+        return mb.edge_on(self.m_mate_board, br, bc, d, bn)
+
     def _edge_mode (self, r, c, d):
         hit = self._nbr(r, c, d)
         if hit is None:
@@ -314,21 +382,47 @@ class MixedBoardView:
             return EXT_OFF
         nsr, nsc = (nr // 2) * 2, (nc // 2) * 2
         sr, sc = (r // 2) * 2, (c // 2) * 2
-        is_s2 = (nsr, nsc) != (sr, sc) and self._block_complete(nsr, nsc)
-        if self.m_use_mate.get() and self.m_mate_board is not None:
-            bn = len(self.m_mate_board)
-            if is_s2:
-                br = (sr // 2) % bn
-                bc = (sc // 2) % bn
-                if not mb.edge_on(self.m_mate_board, br, bc, d, bn):
-                    if (self.m_recur_mate.get() and mb.edge_on(
-                            self.m_mate_board, int(r) % bn, int(c) % bn, d, bn)):
-                        return EXT_S1
-                    return EXT_OFF
-            else:
-                if not mb.edge_on(self.m_mate_board, int(r) % bn, int(c) % bn, d, bn):
-                    return EXT_OFF
-        return EXT_S2 if is_s2 else EXT_S1
+        is_s2 = (nsr, nsc) != (sr, sc) and self._block_complete(nsr, nsc, 2)
+        if is_s2:
+            if not self._mate_super(sr, sc, d, 2):
+                if self.m_recur_mate.get() and self._mate_unit(r, c, d):
+                    return EXT_S1
+                return EXT_OFF
+            return EXT_S2
+        if not self._mate_unit(r, c, d):
+            return EXT_OFF
+        return EXT_S1
+
+    def _s4_edge_mode (self, r, c, d):
+        hit = self._nbr(r, c, d)
+        if hit is None:
+            return EXT_OFF
+        nr, nc = hit
+        if not self.m_hills[nr][nc]:
+            return EXT_OFF
+        sr4, sc4 = (r // 4) * 4, (c // 4) * 4
+        nsr4, nsc4 = (nr // 4) * 4, (nc // 4) * 4
+        if (nsr4, nsc4) != (sr4, sc4) and self._block_complete(nsr4, nsc4, 4):
+            if self._mate_super(sr4, sc4, d, 4):
+                return EXT_S4
+            if self.m_recur_mate.get():
+                sr2, sc2 = (r // 2) * 2, (c // 2) * 2
+                if self._mate_super(sr2, sc2, d, 2):
+                    return S4_EXT_S2
+                if self._mate_unit(r, c, d):
+                    return S4_EXT_S1
+            return EXT_OFF
+        nsr2, nsc2 = (nr // 2) * 2, (nc // 2) * 2
+        if self._block_complete(nsr2, nsc2, 2):
+            sr2, sc2 = (r // 2) * 2, (c // 2) * 2
+            if self._mate_super(sr2, sc2, d, 2):
+                return S4_EXT_S2
+            if self.m_recur_mate.get() and self._mate_unit(r, c, d):
+                return S4_EXT_S1
+            return EXT_OFF
+        if self._mate_unit(r, c, d):
+            return S4_EXT_S1
+        return EXT_OFF
 
     def _s2_col (self, r, c, quad):
         if _is_mixed_s2(self.m_meta2, self.m_lay2):
@@ -341,6 +435,29 @@ class MixedBoardView:
             self.m_mate_board, self.m_use_mate.get(), 2)
         return self.m_lay2.col_for_mate(mate)
 
+    def _s4_col (self, r, c, ui):
+        if _is_mixed_s4(self.m_meta4, self.m_lay4):
+            step = 4
+            dr, dc = int(ui) // step, int(ui) % step
+            ext = []
+            if dr == 0:
+                ext.append(0)
+            if dc == step - 1:
+                ext.append(1)
+            if dr == step - 1:
+                ext.append(2)
+            if dc == 0:
+                ext.append(3)
+            while len(ext) < 2:
+                ext.append(None)
+            e0 = EXT_OFF if ext[0] is None else self._s4_edge_mode(r, c, ext[0])
+            e1 = EXT_OFF if ext[1] is None else self._s4_edge_mode(r, c, ext[1])
+            return int(e0) + N_S4_MODES * int(e1)
+        mate = mate_from_hills(
+            self.m_hills, (r // 4) * 4, (c // 4) * 4, self.m_n, self.m_wrap.get(),
+            self.m_mate_board, self.m_use_mate.get(), 4)
+        return self.m_lay4.col_for_mate(mate)
+
     def sprite_for (self, r, c):
         lay1 = self.m_lay1
         br, bc = r % MATE_N, c % MATE_N
@@ -350,8 +467,19 @@ class MixedBoardView:
                 self.m_cache[key] = make_flat(
                     self.m_fabric, lay1.m_dw, lay1.m_dh, lay1.m_pad, br, bc, TILE_DX, TILE_DY)
             return key, self.m_cache[key], lay1
+        sr4, sc4 = (r // 4) * 4, (c // 4) * 4
+        if (self.m_lay4 is not None and self.m_sheet4 is not None
+                and self._block_complete(sr4, sc4, 4)):
+            lay4 = self.m_lay4
+            ui = lay4.quad_of(r, c)
+            row = lay4.row_for_super(sr4 % MATE_N, sc4 % MATE_N, ui, MATE_N)
+            col = self._s4_col(r, c, ui)
+            key = ("s4", row, col)
+            if key not in self.m_cache:
+                self.m_cache[key] = cell_rgba(self.m_sheet4, lay4, row, col)
+            return key, self.m_cache[key], lay4
         sr, sc = (r // 2) * 2, (c // 2) * 2
-        if self.m_lay2 is not None and self.m_sheet2 is not None and self._block_complete(sr, sc):
+        if self.m_lay2 is not None and self.m_sheet2 is not None and self._block_complete(sr, sc, 2):
             lay2 = self.m_lay2
             quad = lay2.quad_of(r, c)
             row = lay2.row_for_super(sr % MATE_N, sc % MATE_N, quad, MATE_N)
@@ -420,16 +548,20 @@ class MixedBoardView:
     def _status (self):
         n_hill = 0
         n_s2 = 0
+        n_s4 = 0
         for r in range(self.m_n):
             for c in range(self.m_n):
                 if not self.m_hills[r][c]:
                     continue
                 n_hill += 1
-                if self._block_complete((r // 2) * 2, (c // 2) * 2):
+                if self._block_complete((r // 4) * 4, (c // 4) * 4, 4):
+                    n_s4 += 1
+                elif self._block_complete((r // 2) * 2, (c // 2) * 2, 2):
                     n_s2 += 1
         s2n = os.path.basename(self.m_dir2) if self.m_dir2 else "-"
-        self.m_l.config(text="%s + %s  hills=%d  s2=%d" % (
-            os.path.basename(self.m_dir1), s2n, n_hill, n_s2 // 4))
+        s4n = os.path.basename(self.m_dir4) if self.m_dir4 else "-"
+        self.m_l.config(text="%s + %s + %s  hills=%d  s2=%d  s4=%d" % (
+            os.path.basename(self.m_dir1), s2n, s4n, n_hill, n_s2 // 4, n_s4 // 16))
 
     def redraw (self):
         if self.m_lay1 is None or self.m_sheet1 is None:

@@ -14,12 +14,13 @@ QUAD_LABS = ("NW", "NE", "SW", "SE")
 
 class SheetLayout:
     def __init__ (self, cell_w=None, tile_h=None, pad_top=None, n_rows=None, n_cols=16,
-                  gap_x=0, diam_w=None, diam_h=None, pix_pad=0, super_n=1):
+                  gap_x=0, diam_w=None, diam_h=None, pix_pad=0, super_n=1, mate_n=None):
         self.m_cw = int(cell_w if cell_w is not None else UNIT_W)
         self.m_th = int(tile_h if tile_h is not None else UNIT_H)
         self.m_pad = int(pad_top if pad_top is not None else UNIT_H)
         self.m_ch = self.m_th + self.m_pad
-        self.m_rows = int(n_rows if n_rows is not None else MATE_N * MATE_N)
+        self.m_mate_n = int(MATE_N if mate_n is None else mate_n)
+        self.m_rows = int(n_rows if n_rows is not None else self.m_mate_n * self.m_mate_n)
         self.m_cols = int(n_cols)
         self.m_gap_x = int(gap_x)
         self.m_dw = int(diam_w if diam_w is not None else self.m_cw)
@@ -67,7 +68,7 @@ class SheetLayout:
             "cell_h": str(self.m_ch),
             "n_rows": str(self.m_rows),
             "n_cols": str(self.m_cols),
-            "mate_n": str(MATE_N),
+            "mate_n": str(self.m_mate_n),
             "gap_x": str(self.m_gap_x),
             "diam_w": str(self.m_dw),
             "diam_h": str(self.m_dh),

@@ -8,6 +8,7 @@
 import math
 import os
 import sys
+import tempfile
 
 sys.dont_write_bytecode = True
 
@@ -19,7 +20,7 @@ import grad_lib as gl
 import rect_noise as rn
 import rect_noise_cfg as rcfg
 from header import (
-    OUT_ROOT, MATE_N, MATE_BITS, MATE_N_BIT, MATE_E_BIT, MATE_S_BIT, MATE_W_BIT,
+    OUT_ROOT, MAGENTA, MATE_N, MATE_BITS, MATE_N_BIT, MATE_E_BIT, MATE_S_BIT, MATE_W_BIT,
     GRAD_SCALE_DIRS, UNIT_W, UNIT_H, TILE_DX, TILE_DY)
 from common import make_mask, ensure_dir
 from sprite_sheet.layout import SheetLayout, QUAD_OFF
@@ -41,6 +42,7 @@ class LargeSheetBaker (SpriteSheetBaker):
     def __init__ (self, cfg_name=rcfg.DEFAULT_NAME, plugin=None, gsize=2, out_dir=None):
         SpriteSheetBaker.__init__(self, cfg_name, plugin, gsize, out_dir)
         self.m_super = 1
+        self.m_mate_n = max(1, rcfg._i(self.m_cfg, "mate_n", MATE_N))
         p = rn.gsize_params(self.m_gsize)
         self.m_fw = int(p["w"])
         self.m_fh = int(p["h"])
@@ -55,18 +57,43 @@ class LargeSheetBaker (SpriteSheetBaker):
         self.m_tile_cache = {}
         self.m_s1_cache = {}
         self.m_carve_cache = {}
+        self.m_own = None
+        self.m_sheet_ready = False
         self.m_base_mask = make_mask(self.m_fw, self.m_fh)
         self.m_unit_mask = make_mask(UNIT_W, UNIT_H)
         pad = max(2, int(math.ceil(self.m_lift)) + 2)
+        an = self._atlas_n()
         self.m_layout = SheetLayout(
             cell_w=self.m_fw + 2 * self.m_pp, tile_h=self.m_fh + 2 * self.m_pp, pad_top=pad,
-            n_rows=MATE_N * MATE_N, n_cols=16, gap_x=SHEET_GAP_X,
-            diam_w=self.m_fw, diam_h=self.m_fh, pix_pad=self.m_pp, super_n=1)
+            n_rows=an * an, n_cols=16, gap_x=SHEET_GAP_X,
+            diam_w=self.m_fw, diam_h=self.m_fh, pix_pad=self.m_pp, super_n=1, mate_n=self.m_mate_n)
         if out_dir is None:
-            self.m_out = os.path.join(
-                OUT_ROOT, "sprite_sheets", "%s-s%d-large" % (self.m_cfg_name, self.m_gsize))
+            self.m_out = os.path.join(OUT_ROOT, "sprite_sheets", "%s-s%d-large" % (self.m_cfg_name, self.m_gsize))
         self.m_grads_by = {}
         self.m_quads_by = {}
+
+    def _unit_n (self):
+        return int(self.m_mate_n)
+
+    def _atlas_n (self):
+        # Large-cell count along one period edge (unit mate_n / gsize).
+        g = max(1, int(self.m_gsize))
+        return max(1, self._unit_n() // g) if g > 1 else self._unit_n()
+
+    def _period_g (self, g):
+        # Unit noise period = mate_n; large UV period = mate_n / g so one atlas spans the wrap.
+        g = max(1, int(g))
+        mn = self._unit_n()
+        return max(1, mn // g) if g > 1 else mn
+
+    def board_for_mate (self, r, c, mate_mask):
+        n = self._atlas_n()
+        board = mb.empty_board(n)
+        mate_mask = int(mate_mask) & 15
+        for d, bit in enumerate(MATE_BITS):
+            if mate_mask & bit:
+                mb.set_edge(board, int(r) % n, int(c) % n, d, True, n)
+        return board
 
     def _detail_gsizes (self):
         out = []
@@ -95,33 +122,115 @@ class LargeSheetBaker (SpriteSheetBaker):
 
     def board_for_unit_cluster (self, ur0, uc0, mate_mask, rad=1):
         # Contiguous unit cluster centered on (ur0,uc0); internals on; rim from mate_mask.
-        board = mb.empty_board(MATE_N)
+        n = self._unit_n()
+        board = mb.empty_board(n)
         mate_mask = int(mate_mask) & 15
         cells = []
         for dr in range(-rad, rad + 1):
             for dc in range(-rad, rad + 1):
-                cells.append(((int(ur0) + dr) % MATE_N, (int(uc0) + dc) % MATE_N, dr, dc))
+                cells.append(((int(ur0) + dr) % n, (int(uc0) + dc) % n, dr, dc))
         cell_set = set((r, c) for r, c, _dr, _dc in cells)
         for r, c, dr, dc in cells:
-            if (r, (c + 1) % MATE_N) in cell_set and dc < rad:
-                mb.set_edge(board, r, c, 1, True, MATE_N)
-            if ((r + 1) % MATE_N, c) in cell_set and dr < rad:
-                mb.set_edge(board, r, c, 2, True, MATE_N)
+            if (r, (c + 1) % n) in cell_set and dc < rad:
+                mb.set_edge(board, r, c, 1, True, n)
+            if ((r + 1) % n, c) in cell_set and dr < rad:
+                mb.set_edge(board, r, c, 2, True, n)
             if mate_mask & MATE_N_BIT and dr == -rad:
-                mb.set_edge(board, r, c, 0, True, MATE_N)
+                mb.set_edge(board, r, c, 0, True, n)
             if mate_mask & MATE_E_BIT and dc == rad:
-                mb.set_edge(board, r, c, 1, True, MATE_N)
+                mb.set_edge(board, r, c, 1, True, n)
             if mate_mask & MATE_S_BIT and dr == rad:
-                mb.set_edge(board, r, c, 2, True, MATE_N)
+                mb.set_edge(board, r, c, 2, True, n)
             if mate_mask & MATE_W_BIT and dc == -rad:
-                mb.set_edge(board, r, c, 3, True, MATE_N)
+                mb.set_edge(board, r, c, 3, True, n)
         return board
+
+    def _unit_block_centroid (self, lr, lc, g=None):
+        # World center of the gxg unit block with NW at (g*lr, g*lc).
+        g = int(self.m_gsize if g is None else g)
+        sr, sc = int(lr) * g, int(lc) * g
+        sx = sy = 0.0
+        n = g * g
+        for dr in range(g):
+            for dc in range(g):
+                rr, cc = sr + dr, sc + dc
+                sx += (cc - rr) * TILE_DX
+                sy += (cc + rr) * TILE_DY
+        return sx / float(n), sy / float(n)
+
+    def _noise01_at (self, rf, cf, w, h, dx, dy, period=None):
+        # Float-cell noise (C is int-only). Vectorized board_uv + bilerp.
+        xs = np.arange(w, dtype=np.float64)[None, :]
+        ys = np.arange(h, dtype=np.float64)[:, None]
+        tcx, tcy = w * 0.5, h * 0.5
+        ix = (cf - rf) * float(dx) + (xs + 0.5 - tcx)
+        iy = (cf + rf) * float(dy) + (ys + 0.5 - tcy)
+        bx = 0.5 * (ix / float(dx) + iy / float(dy))
+        by = 0.5 * (iy / float(dy) - ix / float(dx))
+        period = float(rn.PERIOD if period is None else period)
+        acc = np.zeros((h, w), dtype=np.float64)
+        wsum = 0.0
+        for arr, wt in zip(self.m_arrs, self.m_wts):
+            wt = float(wt)
+            if wt <= 0.0:
+                continue
+            a = np.asarray(arr, dtype=np.float64)
+            ah, aw = a.shape
+            sx = np.mod(bx, period) / period * aw
+            sy = np.mod(by, period) / period * ah
+            sx = np.where(sx >= aw, sx - aw, sx)
+            sy = np.where(sy >= ah, sy - ah, sy)
+            x0 = np.floor(sx).astype(np.int32)
+            y0 = np.floor(sy).astype(np.int32)
+            fx = sx - x0
+            fy = sy - y0
+            x0 = np.clip(x0, 0, aw - 1)
+            y0 = np.clip(y0, 0, ah - 1)
+            x1 = np.minimum(x0 + 1, aw - 1)
+            y1 = np.minimum(y0 + 1, ah - 1)
+            v00 = a[y0, x0]
+            v10 = a[y0, x1]
+            v01 = a[y1, x0]
+            v11 = a[y1, x1]
+            tile = (v00 * (1.0 - fx) + v10 * fx) * (1.0 - fy) + (v01 * (1.0 - fx) + v11 * fx) * fy
+            acc += tile * wt
+            wsum += wt
+        if wsum <= 1e-12:
+            return acc
+        return acc / wsum if abs(wsum - 1.0) > 1e-9 else acc
 
     def _combine_g (self, g, r, c, board):
         p = rn.gsize_params(g)
-        return rn.combine_tile(
-            self.m_arrs, board, self.m_grads_by[g], self.m_quads_by[g], r, c, self.m_lut,
-            p["w"], p["h"], rn.PERIOD, self.m_wts, p["dx"], p["dy"])
+        g = int(g)
+        w, h = int(p["w"]), int(p["h"])
+        dx, dy = int(p["dx"]), int(p["dy"])
+        per = self._period_g(g)
+        na = len(board)
+        if g <= 1:
+            return rn.combine_tile(
+                self.m_arrs, board, self.m_grads_by[g], self.m_quads_by[g], r, c, self.m_lut,
+                w, h, per, self.m_wts, dx, dy)
+        # Large diamond noise at unit-block centroid so g=4 carve hits all 16 units (not NW-biased tracks).
+        Cwx, Cwy = self._unit_block_centroid(r, c, g)
+        rf = 0.5 * (Cwy / float(dy) - Cwx / float(dx))
+        cf = 0.5 * (Cwy / float(dy) + Cwx / float(dx))
+        n01 = self._noise01_at(rf, cf, w, h, dx, dy, per)
+        supp = mg.assemble_cell(
+            board, int(r) % na, int(c) % na,
+            self.m_grads_by[g], self.m_quads_by[g])
+        mask = supp > 0
+        out = n01 * np.clip(supp, 0.0, 1.0)
+        if self.m_lut is not None and np.any(mask):
+            lut = np.asarray(self.m_lut, dtype=np.float64)
+            nlut = int(lut.shape[0])
+            t = np.clip(out, 0.0, 1.0)
+            u = t * (nlut - 1)
+            j = np.floor(u).astype(np.int32)
+            f = u - j
+            j1 = np.minimum(j + 1, nlut - 1)
+            mapped = lut[j] * (1.0 - f) + lut[j1] * f
+            out = np.where(mask, mapped, 0.0)
+        return out
 
     def _stamp_unit (self, dst_h, dst_m, src_h, src_m, ox, oy):
         x0 = int(math.floor(ox))
@@ -145,27 +254,25 @@ class LargeSheetBaker (SpriteSheetBaker):
 
     def _s1_detail_layer (self, lr, lc, mate_mask):
         lw, lh = self.m_lw, self.m_lh
-        ldx, ldy = self.m_ldx, self.m_ldy
         if 1 not in self.m_detail:
             return (np.zeros((lh, lw), dtype=np.float64),
                     np.zeros((lh, lw), dtype=np.uint8))
         mm = int(mate_mask) & 15
-        key = (int(lr), int(lc), mm)
+        g = max(2, int(self.m_gsize))
+        key = (int(lr), int(lc), mm, g)
         hit = self.m_s1_cache.get(key)
         if hit is not None:
             return hit
-        # Large (lr,lc) shares its center with unit (2*lr, 2*lc); stamp a 3x3 around that
-        # so detail covers the large diamond (old 2x2 QUAD_OFF was south-biased).
+        # Stamp unit s1 in the unit-block centroid frame (same as carve), gxg + 1-cell border.
         out_h = np.zeros((lh, lw), dtype=np.float64)
         out_m = np.zeros((lh, lw), dtype=np.uint8)
-        ur0, uc0 = int(lr) * 2, int(lc) * 2
-        rad = 1
-        board = self.board_for_unit_cluster(ur0, uc0, mm, rad)
-        lcx = (lc - lr) * ldx
-        lcy = (lc + lr) * ldy
+        ur0, uc0 = int(lr) * g, int(lc) * g
+        rad = (g + 1) // 2
+        board = self.board_for_unit_cluster(ur0 + (g - 1) // 2, uc0 + (g - 1) // 2, mm, rad)
+        lcx, lcy = self._unit_block_centroid(lr, lc, g)
         sm = self.m_unit_mask
-        for dr in range(-rad, rad + 1):
-            for dc in range(-rad, rad + 1):
+        for dr in range(-1, g + 1):
+            for dc in range(-1, g + 1):
                 r, c = ur0 + dr, uc0 + dc
                 src = self._combine_g(1, r, c, board)
                 ucx = (c - r) * TILE_DX
@@ -178,16 +285,27 @@ class LargeSheetBaker (SpriteSheetBaker):
 
     def _cell_mate_mask (self, board, r, c):
         m = 0
-        cell = board[int(r) % MATE_N][int(c) % MATE_N]
+        na = len(board)
+        cell = board[int(r) % na][int(c) % na]
         for d, bit in enumerate(MATE_BITS):
             if mb.has_mate(cell, d):
                 m |= bit
         return m
 
+    def _own_cache (self, orow, ocol):
+        key = (int(orow), int(ocol))
+        if self.m_own == key:
+            return
+        self.m_own = key
+        self.m_tile_cache.clear()
+        self.m_s1_cache.clear()
+        self.m_carve_cache.clear()
+
     def _combined_tile (self, r, c, board, mate_mask, owner_r, owner_c):
         # Shared atlas board (mates on owner only + mutual). Per-cell board_for_mate was
         # painting the owner's extension onto every neighbor, so borrow keep-ring lit the
         # opposite edge (TL↔BR, TR↔BL).
+        self._own_cache(owner_r, owner_c)
         mm = int(mate_mask) & 15
         key = (int(r), int(c), mm, int(owner_r), int(owner_c))
         hit = self.m_tile_cache.get(key)
@@ -202,8 +320,9 @@ class LargeSheetBaker (SpriteSheetBaker):
         cell_mm = self._cell_mate_mask(board, r, c)
         h_lo, m_lo = self._s1_detail_layer(r, c, cell_mm)
         # Unit stamps carry unit support; gate by this cell's large support on the shared board.
+        na = len(board)
         supp = mg.assemble_cell(
-            board, int(r) % MATE_N, int(c) % MATE_N,
+            board, int(r) % na, int(c) % na,
             self.m_grads_by[g], self.m_quads_by[g])
         h_lo = h_lo * np.clip(supp, 0.0, 1.0)
         gmax = float(g)
@@ -225,7 +344,7 @@ class LargeSheetBaker (SpriteSheetBaker):
         pad = self.m_pp if pad is None else int(pad)
         tw, th = w + 2 * pad, h + 2 * pad
         if board is None:
-            board = self.board_for_mate(r % MATE_N, c % MATE_N, mate_mask)
+            board = self.board_for_mate(r % self._atlas_n(), c % self._atlas_n(), mate_mask)
         mate_mask = 0 if mate_mask is None else int(mate_mask) & 15
         if mate_mask == 0:
             mate_mask = self._cell_mate_mask(board, r, c)
@@ -273,10 +392,62 @@ class LargeSheetBaker (SpriteSheetBaker):
             h2[y, x] = _sample_bilerp(cache[(dr, dc)], xo, yo)
         return h2, m_full, keep
 
+#================================================================================================================================#
+#=> - Sheet pixels live in files so a 16-period atlas is not six full RAM images -
+#================================================================================================================================#
+
+    def _sheet_dir (self):
+        d = os.path.join(OUT_ROOT, "sprite_sheets", "_sheet_tmp")
+        if self.m_sheet_ready:
+            return d
+        ensure_dir(d)
+        for name in os.listdir(d):
+            p = os.path.join(d, name)
+            try:
+                os.remove(p)
+            except OSError:
+                pass
+        self.m_sheet_ready = True
+        return d
+
+    def _mag_sheet (self, sh, sw):
+        sh, sw = int(sh), int(sw)
+        fd, path = tempfile.mkstemp(prefix="sh_", suffix=".dat", dir=self._sheet_dir())
+        os.close(fd)
+        with open(path, "r+b") as f:
+            f.truncate(sh * sw * 4)
+        out = np.memmap(path, dtype=np.uint8, mode="r+", shape=(sh, sw, 4))
+        out[:, :, 0] = MAGENTA[0]
+        out[:, :, 1] = MAGENTA[1]
+        out[:, :, 2] = MAGENTA[2]
+        out[:, :, 3] = 255
+        out.flush()
+        return out
+
+    def _save_rgba (self, arr, path):
+        if arr is None:
+            return
+        h, w = int(arr.shape[0]), int(arr.shape[1])
+        img = Image.frombuffer("RGBA", (w, h), arr, "raw", "RGBA", 0, 1)
+        img.save(path)
+        del img
+        fn = getattr(arr, "filename", None)
+        if fn is None:
+            return
+        arr.flush()
+        mm = getattr(arr, "_mmap", None)
+        if mm is not None:
+            mm.close()
+        try:
+            os.remove(fn)
+        except OSError:
+            pass
+
     def bake_sheet (self):
         self.prepare()
         self.m_tile_cache = {}
         self.m_s1_cache = {}
+        self.m_own = None
         lay = self.m_layout
         sw, sh = lay.sheet_wh()
         gray = self._mag_sheet(sh, sw)
@@ -285,14 +456,15 @@ class LargeSheetBaker (SpriteSheetBaker):
         shadows = self._mag_sheet(sh, sw)
         shades = self._mag_sheet(sh, sw)
         texts = self._mag_sheet(sh, sw)
-        total = MATE_N * MATE_N * 16
+        an = self._atlas_n()
+        total = an * an * 16
         left = total
-        for r in range(MATE_N):
-            for c in range(MATE_N):
-                row_base = lay.row_for_cell(r, c, MATE_N)
+        for r in range(an):
+            for c in range(an):
+                row_base = lay.row_for_cell(r, c, an)
                 for mate in range(16):
                     col = lay.col_for_mate(mate)
-                    board = self.board_for_mate(r % MATE_N, c % MATE_N, mate)
+                    board = self.board_for_mate(r % an, c % an, mate)
                     vals, m_full, keep = self.borrow_support(
                         r, c, mate_mask=mate, board=board)
                     rgba, fh, fm, sh_rgba, fc_rgba, tx_rgba = self._bake_fields(
@@ -315,12 +487,12 @@ class LargeSheetBaker (SpriteSheetBaker):
         spath = os.path.join(self.m_out, "sheet_shadow.png")
         fpath = os.path.join(self.m_out, "sheet_shade.png")
         tpath = os.path.join(self.m_out, "sheet_tex.png")
-        Image.fromarray(gray, "RGBA").save(gpath)
-        Image.fromarray(heights, "RGBA").save(hpath)
-        Image.fromarray(masks, "RGBA").save(mpath)
-        Image.fromarray(shadows, "RGBA").save(spath)
-        Image.fromarray(shades, "RGBA").save(fpath)
-        Image.fromarray(texts, "RGBA").save(tpath)
+        self._save_rgba(gray, gpath)
+        self._save_rgba(heights, hpath)
+        self._save_rgba(masks, mpath)
+        self._save_rgba(shadows, spath)
+        self._save_rgba(shades, fpath)
+        self._save_rgba(texts, tpath)
         self._write_manifest(gpath, hpath, mpath, spath, fpath, tpath)
         return gpath, hpath, mpath, spath, fpath, tpath
 
@@ -352,43 +524,94 @@ class LargeSheetBaker (SpriteSheetBaker):
             return 2
         return 3
 
-    def _quad_mate_dirs (self, qi, mate_mask):
-        dirs = set(_QUAD_INTERNAL[int(qi)])
+    def _carve_step (self):
+        return max(2, int(self.m_super if self.m_super > 1 else self.m_gsize))
+
+    def _super_centroid (self, sr, sc):
+        step = self._carve_step()
+        sx = sy = 0.0
+        n = 0
+        for dr in range(step):
+            for dc in range(step):
+                rr, cc = int(sr) + dr, int(sc) + dc
+                sx += (cc - rr) * TILE_DX
+                sy += (cc + rr) * TILE_DY
+                n += 1
+        return sx / float(n), sy / float(n)
+
+    def _unit_mate_dirs (self, ui, step, mate_mask):
+        step = int(step)
+        dr, dc = int(ui) // step, int(ui) % step
+        dirs = set()
+        if dr > 0:
+            dirs.add(0)
+        if dc < step - 1:
+            dirs.add(1)
+        if dr < step - 1:
+            dirs.add(2)
+        if dc > 0:
+            dirs.add(3)
         mm = int(mate_mask) & 15
-        for d in _QUAD_EXTERNAL[int(qi)]:
-            if mm & MATE_BITS[d]:
-                dirs.add(d)
+        if dr == 0 and (mm & MATE_N_BIT):
+            dirs.add(0)
+        if dc == step - 1 and (mm & MATE_E_BIT):
+            dirs.add(1)
+        if dr == step - 1 and (mm & MATE_S_BIT):
+            dirs.add(2)
+        if dc == 0 and (mm & MATE_W_BIT):
+            dirs.add(3)
         return dirs
+
+    def _unit_ext_dirs (self, ui, step):
+        step = int(step)
+        dr, dc = int(ui) // step, int(ui) % step
+        ext = []
+        if dr == 0:
+            ext.append(0)
+        if dc == step - 1:
+            ext.append(1)
+        if dr == step - 1:
+            ext.append(2)
+        if dc == 0:
+            ext.append(3)
+        return ext
+
+    def _quad_mate_dirs (self, qi, mate_mask):
+        return self._unit_mate_dirs(qi, 2, mate_mask)
 
     def _carve_large_base (self, large_h, large_m, sr, sc, lpad=0):
         # Full unit diamonds: sample large (optionally padded) height into each unit footprint.
+        step = self._carve_step()
         lw, lh = self.m_lw, self.m_lh
         uw, uh = UNIT_W, UNIT_H
         lcx, lcy = self._super_centroid(sr, sc)
         um = self.m_unit_mask
         lpad = int(lpad)
-        out_h = [np.zeros((uh, uw), dtype=np.float64) for _ in range(4)]
-        out_m = [np.zeros((uh, uw), dtype=np.uint8) for _ in range(4)]
+        n_u = step * step
+        out_h = [np.zeros((uh, uw), dtype=np.float64) for _ in range(n_u)]
+        out_m = [np.zeros((uh, uw), dtype=np.uint8) for _ in range(n_u)]
         th, tw = large_h.shape
-        for qi, (dr, dc) in enumerate(QUAD_OFF):
-            rr, cc = int(sr) + dr, int(sc) + dc
-            ucx = (cc - rr) * TILE_DX
-            ucy = (cc + rr) * TILE_DY
-            ys, xs = np.nonzero(um)
-            for i in range(ys.size):
-                y, x = int(ys[i]), int(xs[i])
-                wx = ucx + ((x + 0.5) - uw * 0.5)
-                wy = ucy + ((y + 0.5) - uh * 0.5)
-                lx = (wx - lcx) + lw * 0.5 - 0.5 + lpad
-                ly = (wy - lcy) + lh * 0.5 - 0.5 + lpad
-                xi = int(math.floor(lx))
-                yi = int(math.floor(ly))
-                if yi < 0 or xi < 0 or yi >= th or xi >= tw:
-                    continue
-                if large_m[yi, xi] == 0:
-                    continue
-                out_h[qi][y, x] = float(large_h[yi, xi])
-                out_m[qi][y, x] = 255
+        for dr in range(step):
+            for dc in range(step):
+                qi = dr * step + dc
+                rr, cc = int(sr) + dr, int(sc) + dc
+                ucx = (cc - rr) * TILE_DX
+                ucy = (cc + rr) * TILE_DY
+                ys, xs = np.nonzero(um)
+                for i in range(ys.size):
+                    y, x = int(ys[i]), int(xs[i])
+                    wx = ucx + ((x + 0.5) - uw * 0.5)
+                    wy = ucy + ((y + 0.5) - uh * 0.5)
+                    lx = (wx - lcx) + lw * 0.5 - 0.5 + lpad
+                    ly = (wy - lcy) + lh * 0.5 - 0.5 + lpad
+                    xi = int(math.floor(lx))
+                    yi = int(math.floor(ly))
+                    if yi < 0 or xi < 0 or yi >= th or xi >= tw:
+                        continue
+                    if large_m[yi, xi] == 0:
+                        continue
+                    out_h[qi][y, x] = float(large_h[yi, xi])
+                    out_m[qi][y, x] = 255
         return out_h, out_m
 
     def _borrow_large_sides (self, lr, lc, board, mate_mask, owner_r, owner_c):
@@ -449,14 +672,16 @@ class LargeSheetBaker (SpriteSheetBaker):
         return vals, m_full, keep, pad
 
     def _carved_quads (self, lr, lc, board, mate_mask, owner_r, owner_c):
-        key = (int(lr), int(lc), int(mate_mask) & 15, int(owner_r), int(owner_c))
+        self._own_cache(owner_r, owner_c)
+        step = self._carve_step()
+        key = (int(lr), int(lc), int(mate_mask) & 15, int(owner_r), int(owner_c), step)
         hit = self.m_carve_cache.get(key)
         if hit is not None:
             return hit
         # Large mated-side borrow first so carved units already carry join height.
         vals, m_full, _keep, lpad = self._borrow_large_sides(
             lr, lc, board, mate_mask, owner_r, owner_c)
-        sr, sc = int(lr) * 2, int(lc) * 2
+        sr, sc = int(lr) * step, int(lc) * step
         out_h, out_m = self._carve_large_base(vals, m_full, sr, sc, lpad)
         self.m_carve_cache[key] = (out_h, out_m)
         return out_h, out_m
@@ -478,6 +703,7 @@ class LargeSheetBaker (SpriteSheetBaker):
     def _borrow_unit_sides (self, ur, uc, qi, mate_mask, board, owner_lr, owner_lc):
         # Unit +4 borrow on mating sides (internal always + external mates). Large join
         # height already filled pre-carve; this adds unit-scale shade/paint margins.
+        step = self._carve_step()
         uw, uh = UNIT_W, UNIT_H
         pad = _pix_pad(BORROW_OUT)
         tiles = []
@@ -485,14 +711,13 @@ class LargeSheetBaker (SpriteSheetBaker):
         for dr in (-1, 0, 1):
             for dc in (-1, 0, 1):
                 rr, cc = int(ur) + dr, int(uc) + dc
-                sr0, sc0 = rr - (rr % 2), cc - (cc % 2)
-                lr, lc = sr0 // 2, sc0 // 2
-                qoff = (rr - sr0, cc - sc0)
-                qj = QUAD_OFF.index(qoff)
+                sr0, sc0 = rr - (rr % step), cc - (cc % step)
+                lr, lc = sr0 // step, sc0 // step
+                uj = (rr - sr0) * step + (cc - sc0)
                 quads_h, quads_m = self._carved_quads(
                     lr, lc, board, mate_mask, owner_lr, owner_lc)
-                tiles.append(quads_h[qj])
-                masks.append(quads_m[qj])
+                tiles.append(quads_h[uj])
+                masks.append(quads_m[uj])
         packed = np.ascontiguousarray(np.stack(tiles, axis=0), dtype=np.float64)
         tw, th = uw + 2 * pad, uh + 2 * pad
         base = np.zeros((th, tw), dtype=np.uint8)
@@ -531,7 +756,7 @@ class LargeSheetBaker (SpriteSheetBaker):
                 xo = (bx - by - (oc - or_)) * TILE_DX + tcx - 0.5
                 yo = (bx + by - (oc + or_)) * TILE_DY + tcy - 0.5
                 vals[y, x] = _sample_bilerp(cache[(adr, adc)], xo, yo)
-        side_dirs = self._quad_mate_dirs(qi, mate_mask)
+        side_dirs = self._unit_mate_dirs(qi, step, mate_mask)
         self._clip_borrow_sides(vals, m_full, keep, base, uw, uh, pad, side_dirs)
         return vals, m_full, keep
 
@@ -560,14 +785,17 @@ class LargeSheetBaker (SpriteSheetBaker):
         self.m_tile_cache = {}
         self.m_s1_cache = {}
         self.m_carve_cache = {}
-        step = 2
+        self.m_own = None
+        step = max(2, int(self.m_gsize))
         uw, uh = UNIT_W, UNIT_H
         upp = _pix_pad(BORROW_OUT)
         pad_top = max(2, int(math.ceil(self.m_lift)) + 2)
+        un = self._unit_n()
+        an = self._atlas_n()
         lay = SheetLayout(
             cell_w=uw + 2 * upp, tile_h=uh + 2 * upp, pad_top=pad_top,
-            n_rows=MATE_N * MATE_N, n_cols=16, gap_x=SHEET_GAP_X,
-            diam_w=uw, diam_h=uh, pix_pad=upp, super_n=step)
+            n_rows=un * un, n_cols=16, gap_x=SHEET_GAP_X,
+            diam_w=uw, diam_h=uh, pix_pad=upp, super_n=step, mate_n=un)
         out_dir = os.path.join(
             OUT_ROOT, "sprite_sheets", "%s-s%d" % (self.m_cfg_name, self.m_gsize))
         self.m_out = out_dir
@@ -584,42 +812,45 @@ class LargeSheetBaker (SpriteSheetBaker):
         shadows = None if height_only else self._mag_sheet(sh, sw)
         shades = None if height_only else self._mag_sheet(sh, sw)
         texts = None if height_only else self._mag_sheet(sh, sw)
-        total = MATE_N * MATE_N * 16
+        n_u = step * step
+        n_super = an * an
+        total = n_super * n_u * 16
         left = total
-        for sr in range(0, MATE_N, step):
-            for sc in range(0, MATE_N, step):
+        for sr in range(0, un, step):
+            for sc in range(0, un, step):
                 lr, lc = sr // step, sc // step
                 for mate in range(16):
                     col = lay.col_for_mate(mate)
-                    board = self.board_for_mate(lr % MATE_N, lc % MATE_N, mate)
-                    for qi, (dr, dc) in enumerate(QUAD_OFF):
-                        ur, uc = sr + dr, sc + dc
-                        vals, m_full, keep = self._borrow_unit_sides(
-                            ur, uc, qi, mate, board, lr, lc)
-                        row = lay.row_for_super(sr, sc, qi, MATE_N)
-                        ox, oy = lay.cell_origin(row, col)
-                        if height_only:
-                            # Padded tile sits below pad_top in the cell (same as paint foot).
-                            self._blit_raw_height(heights, vals, keep, ox, oy + lay.m_pad)
-                            self._blit_mask(masks, keep, ox, oy + lay.m_pad)
-                        else:
-                            rgba, fh, fm, sh_rgba, fc_rgba, tx_rgba = self._bake_fields(
-                                vals, m_full, keep, ur, uc, lay)
-                            self._blit_rgba(gray, rgba, ox, oy)
-                            self._blit_height(heights, fh, fm, ox, oy)
-                            self._blit_mask(masks, fm, ox, oy)
-                            self._blit_rgba(shadows, sh_rgba, ox, oy)
-                            self._blit_rgba(shades, fc_rgba, ox, oy)
-                            self._blit_rgba(texts, tx_rgba, ox, oy)
-                        left -= 1
-                        sys.stdout.write("\rbake cells left %d / %d" % (left, total))
-                        sys.stdout.flush()
+                    board = self.board_for_mate(lr % an, lc % an, mate)
+                    for dr in range(step):
+                        for dc in range(step):
+                            qi = dr * step + dc
+                            ur, uc = sr + dr, sc + dc
+                            vals, m_full, keep = self._borrow_unit_sides(
+                                ur, uc, qi, mate, board, lr, lc)
+                            row = lay.row_for_super(sr, sc, qi, un)
+                            ox, oy = lay.cell_origin(row, col)
+                            if height_only:
+                                self._blit_raw_height(heights, vals, keep, ox, oy + lay.m_pad)
+                                self._blit_mask(masks, keep, ox, oy + lay.m_pad)
+                            else:
+                                rgba, fh, fm, sh_rgba, fc_rgba, tx_rgba = self._bake_fields(
+                                    vals, m_full, keep, ur, uc, lay)
+                                self._blit_rgba(gray, rgba, ox, oy)
+                                self._blit_height(heights, fh, fm, ox, oy)
+                                self._blit_mask(masks, fm, ox, oy)
+                                self._blit_rgba(shadows, sh_rgba, ox, oy)
+                                self._blit_rgba(shades, fc_rgba, ox, oy)
+                                self._blit_rgba(texts, tx_rgba, ox, oy)
+                            left -= 1
+                            sys.stdout.write("\rbake cells left %d / %d" % (left, total))
+                            sys.stdout.flush()
         sys.stdout.write("\n")
         ensure_dir(self.m_out)
         hpath = os.path.join(self.m_out, "sheet_height.png")
         mpath = os.path.join(self.m_out, "sheet_mask.png")
-        Image.fromarray(heights, "RGBA").save(hpath)
-        Image.fromarray(masks, "RGBA").save(mpath)
+        self._save_rgba(heights, hpath)
+        self._save_rgba(masks, mpath)
         if height_only:
             path = os.path.join(self.m_out, "manifest.cfg")
             with open(path, "w", encoding="utf-8") as f:
@@ -639,10 +870,10 @@ class LargeSheetBaker (SpriteSheetBaker):
         spath = os.path.join(self.m_out, "sheet_shadow.png")
         fpath = os.path.join(self.m_out, "sheet_shade.png")
         tpath = os.path.join(self.m_out, "sheet_tex.png")
-        Image.fromarray(gray, "RGBA").save(gpath)
-        Image.fromarray(shadows, "RGBA").save(spath)
-        Image.fromarray(shades, "RGBA").save(fpath)
-        Image.fromarray(texts, "RGBA").save(tpath)
+        self._save_rgba(gray, gpath)
+        self._save_rgba(shadows, spath)
+        self._save_rgba(shades, fpath)
+        self._save_rgba(texts, tpath)
         SpriteSheetBaker._write_manifest(
             self, gpath, hpath, mpath, spath, fpath, tpath)
         path = os.path.join(self.m_out, "manifest.cfg")

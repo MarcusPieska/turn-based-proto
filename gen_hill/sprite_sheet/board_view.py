@@ -202,26 +202,22 @@ class SpriteBoardView:
         bar.pack(side=tk.TOP, fill=tk.X, padx=4, pady=4)
         tk.Label(bar, text="Sheet").pack(side=tk.LEFT, padx=(2, 2))
         self.m_name_v = tk.StringVar(value=names[0] if names else "")
-        self.m_dd = ttk.Combobox(
-            bar, textvariable=self.m_name_v, values=names, width=18, state="readonly")
+        self.m_dd = ttk.Combobox(bar, textvariable=self.m_name_v, values=names, width=18, state="readonly")
         self.m_dd.pack(side=tk.LEFT, padx=2)
         self.m_dd.bind("<<ComboboxSelected>>", self.on_pick)
         tk.Button(bar, text="Reload", command=self.on_reload).pack(side=tk.LEFT, padx=2)
         tk.Label(bar, text="Mate").pack(side=tk.LEFT, padx=(8, 2))
         self.m_mate_v = tk.StringVar(value=self.m_mate_name)
-        self.m_mate_dd = ttk.Combobox(
-            bar, textvariable=self.m_mate_v, values=mates, width=12, state="readonly")
+        self.m_mate_dd = ttk.Combobox(bar, textvariable=self.m_mate_v, values=mates, width=12, state="readonly")
         self.m_mate_dd.pack(side=tk.LEFT, padx=2)
         self.m_mate_dd.bind("<<ComboboxSelected>>", self.on_mate_pick)
         tk.Button(bar, text="Reload Mate", command=self.on_mate_reload).pack(side=tk.LEFT, padx=2)
-        tk.Checkbutton(bar, text="Use mate map", variable=self.m_use_mate, command=self.redraw).pack(
-            side=tk.LEFT, padx=4)
+        tk.Checkbutton(bar, text="Use mate map", variable=self.m_use_mate, command=self.redraw).pack(side=tk.LEFT, padx=4)
         tk.Button(bar, text="Zoom -", width=8, command=self.on_zoom_out).pack(side=tk.LEFT, padx=8)
         tk.Button(bar, text="Zoom +", width=8, command=self.on_zoom_in).pack(side=tk.LEFT, padx=2)
         self.m_l_zoom = tk.Label(bar, text="x2", width=4)
         self.m_l_zoom.pack(side=tk.LEFT, padx=4)
-        tk.Checkbutton(bar, text="Wrap", variable=self.m_wrap, command=self.redraw).pack(
-            side=tk.LEFT, padx=8)
+        tk.Checkbutton(bar, text="Wrap", variable=self.m_wrap, command=self.redraw).pack(side=tk.LEFT, padx=8)
         tk.Button(bar, text="Clear", command=self.on_clear).pack(side=tk.LEFT, padx=2)
         tk.Button(bar, text="Fill", command=self.on_fill).pack(side=tk.LEFT, padx=2)
         self.m_l = tk.Label(bar, text="", width=36, anchor=tk.W)
@@ -231,7 +227,7 @@ class SpriteBoardView:
         body.pack(side=tk.TOP, fill=tk.BOTH, expand=True, padx=4, pady=4)
         tk.Label(
             body,
-            text="Click: hill on/off (s2 snaps to 2x2). Drag: pan. Mate map gates NSEW when neighbors exist.").pack(
+            text="Click: hill on/off (s2/s4 snap to 2x2/4x4). Drag: pan. Mate map gates NSEW when neighbors exist.").pack(
             side=tk.TOP, anchor=tk.W)
         self.m_can = tk.Canvas(body, bg="#2a2a2a", highlightthickness=1)
         self.m_can.pack(side=tk.TOP)
@@ -266,7 +262,7 @@ class SpriteBoardView:
         except Exception as ex:
             messagebox.showerror("Sheet", str(ex), parent=self.m_root)
             return
-        prev_super = self._super_n() if self.m_lay is not None else 1
+        prev_n = self.m_n
         self.m_dir = d
         self.m_lay = lay
         self.m_meta = meta
@@ -276,7 +272,8 @@ class SpriteBoardView:
         self.m_pan_x = 0
         self.m_pan_y = 0
         self.m_dd["values"] = list_sheets()
-        if self._super_n() != prev_super:
+        self.m_n = self._board_n()
+        if self.m_n != prev_n:
             self.m_hills = [[0 for _ in range(self.m_n)] for _ in range(self.m_n)]
         self.redraw()
 
@@ -294,6 +291,10 @@ class SpriteBoardView:
         if self.m_lay is not None:
             return max(1, int(self.m_lay.m_super))
         return max(1, int(self.m_meta.get("super_n", 1)))
+
+    def _board_n (self):
+        # s1→8, s2→16, s4→32 unit cells (same count of supers as an 8-board of s1).
+        return BOARD_N * self._super_n()
 
     def _set_super (self, sr, sc, val):
         step = self._super_n()
@@ -366,10 +367,16 @@ class SpriteBoardView:
             self._set_super(sr, sc, 0 if on else 1)
         self.redraw()
 
+    def _mate_n (self):
+        if self.m_lay is not None and getattr(self.m_lay, "m_mate_n", None):
+            return max(1, int(self.m_lay.m_mate_n))
+        return max(1, int(self.m_meta.get("mate_n", MATE_N)))
+
     def sprite_for (self, r, c):
         lay = self.m_lay
         step = self._super_n()
-        br, bc = r % MATE_N, c % MATE_N
+        mn = self._mate_n()
+        br, bc = r % mn, c % mn
         if not self.m_hills[r][c]:
             key = ("flat", br, bc)
             if key not in self.m_cache:
@@ -380,14 +387,14 @@ class SpriteBoardView:
             mate = mate_from_hills(
                 self.m_hills, r, c, self.m_n, self.m_wrap.get(),
                 self.m_mate_board, self.m_use_mate.get(), 1)
-            row = lay.row_for_cell(br, bc, MATE_N)
+            row = lay.row_for_cell(br, bc, mn)
         else:
             sr, sc = (r // step) * step, (c // step) * step
             quad = lay.quad_of(r, c)
             mate = mate_from_hills(
                 self.m_hills, sr, sc, self.m_n, self.m_wrap.get(),
                 self.m_mate_board, self.m_use_mate.get(), step)
-            row = lay.row_for_super(sr % MATE_N, sc % MATE_N, quad, MATE_N)
+            row = lay.row_for_super(sr % mn, sc % mn, quad, mn)
         col = lay.col_for_mate(mate)
         key = (row, col)
         if key not in self.m_cache:

@@ -157,16 +157,14 @@ class EllipView:
     def on_save (self):
         import grad_lib as gl
         paths = gl.save_all()
-        messagebox.showinfo(
-            "Save", "Wrote %d gradients\n(s1 / s2 / s4)" % len(paths), parent=self.m_root)
+        messagebox.showinfo("Save", "Wrote %d gradients\n(s1 / s2 / s4)" % len(paths), parent=self.m_root)
 
     def _guides (self, can, pad, dw, dh):
         cx, cy = pad + dw * 0.5, pad + dh * 0.5
         rw, rh = dw * 0.5 / (2.0 ** 0.5), dh * 0.5 / (2.0 ** 0.5)
         can.create_rectangle(pad, pad, pad + dw, pad + dh, outline="#666666")
         can.create_oval(cx - rw, cy - rh, cx + rw, cy + rh, outline="#88ccee")
-        can.create_line(cx, pad, cx + dw * 0.5, cy, cx, pad + dh, cx - dw * 0.5, cy, cx, pad,
-                        fill="#ffcc00", width=1)
+        can.create_line(cx, pad, cx + dw * 0.5, cy, cx, pad + dh, cx - dw * 0.5, cy, cx, pad, fill="#ffcc00", width=1)
 
     def redraw (self):
         z = int(self.m_zoom)

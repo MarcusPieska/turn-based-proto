@@ -8,7 +8,7 @@ import os
 import numpy as np
 from PIL import Image
 
-from header import MAGENTA, TILE_DX, TILE_DY
+from header import MAGENTA, TILE_DX, TILE_DY, MATE_N
 from sprite_sheet.bake_base import BakePlugin
 from sprite_sheet.lift_paint import LiftPainter, FaceLit
 from sprite_sheet.layout import SheetLayout
@@ -230,6 +230,7 @@ def layout_from_manifest (path):
         diam_w=int(d.get("diam_w", d.get("cell_w", 100))),
         diam_h=int(d.get("diam_h", d.get("tile_h", 50))),
         pix_pad=int(d.get("pix_pad", 0)),
-        super_n=int(d.get("super_n", 1))), d
+        super_n=int(d.get("super_n", 1)),
+        mate_n=int(d.get("mate_n", MATE_N))), d
 
 #================================================================================================================================#
