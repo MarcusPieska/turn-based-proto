@@ -8,7 +8,7 @@ sys.dont_write_bytecode = True
 
 from PIL import Image
 
-from header import OUT_ROOT, UNIT_W, UNIT_H
+from header import OUT_ROOT, UNIT_W, UNIT_H, NOISE_CFGS
 from common import ensure_dir
 import rect_noise_cfg as rcfg
 from tile_map.field import build
@@ -17,10 +17,6 @@ from tile_map.field import build
 #=> - Bake -
 #================================================================================================================================#
 
-CFG_S1 = "s1-tuned-v1"
-CFG_S2 = "s2-tuned-v1"
-CFG_S4 = "s3-tuned-v1"
-CFGS = ((1, CFG_S1), (2, CFG_S2), (4, CFG_S4))
 N_SIDE = 4
 MODE_OFF = 0
 MODE_NORM = 1
@@ -87,7 +83,7 @@ def main (argv):
     if len(argv) > 1 and argv[1].strip():
         want = int(argv[1].strip())
     n = 0
-    for g, name in CFGS:
+    for g, name in NOISE_CFGS:
         if want is not None and g != want:
             continue
         print("wrote %s" % bake(g, name))

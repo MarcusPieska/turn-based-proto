@@ -9,7 +9,7 @@ sys.dont_write_bytecode = True
 import numpy as np
 from PIL import Image
 
-from header import OUT_ROOT, UNIT_W, UNIT_H
+from header import OUT_ROOT, UNIT_W, UNIT_H, NOISE_CFGS
 from common import ensure_dir, mate_mask_name
 import rect_noise_cfg as rcfg
 import mate_board as mb
@@ -19,10 +19,6 @@ from tile_map.sheet import wh, build
 #=> - Bake -
 #================================================================================================================================#
 
-CFG_S1 = "s1-tuned-v1"
-CFG_S2 = "s2-tuned-v1"
-CFG_S4 = "s3-tuned-v1"
-CFGS = ((1, CFG_S1), (2, CFG_S2), (4, CFG_S4))
 N_SIDE = 4
 
 def out_dir (g):
@@ -118,7 +114,7 @@ def main (argv):
     grad = load_grad(1, UNIT_W, UNIT_H)
     n = 0
     live = 0
-    for g, name in CFGS:
+    for g, name in NOISE_CFGS:
         if want is not None and g != want:
             continue
         path, nlive = bake(g, name, grad)

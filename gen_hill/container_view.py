@@ -11,7 +11,7 @@ from tkinter import messagebox
 import numpy as np
 from PIL import Image, ImageDraw, ImageTk
 
-from header import OUT_ROOT, MATE_BITS
+from header import OUT_ROOT, MATE_BITS, NOISE_CFG_S1, NOISE_CFG_S2, NOISE_CFG_S4
 import rect_noise_cfg as rcfg
 import mate_board as mb
 
@@ -20,7 +20,7 @@ import mate_board as mb
 #================================================================================================================================#
 
 SIZES = (1, 2, 4)
-CFGS = {1: "s1-tuned-v1", 2: "s2-tuned-v1", 4: "s3-tuned-v1"}
+CFGS = {1: NOISE_CFG_S1, 2: NOISE_CFG_S2, 4: NOISE_CFG_S4}
 N_SUPER = 4
 DX = 50
 DY = 25
@@ -40,6 +40,10 @@ BG = (42, 42, 42, 255)
 COL_UNIT = (88, 88, 88, 255)
 COL_ON = (255, 154, 60, 255)
 COL_OFF = (110, 84, 58, 255)
+MODE_OFF = 0
+MODE_S2 = 1
+MODE_S1 = 2
+EXT = ((0, 3), (0, 1), (2, 3), (2, 1))
 
 #================================================================================================================================#
 #=> - Sheet, mask, paint -
@@ -114,6 +118,26 @@ def mask_of (g, dr, dc, allow, nbr):
         m |= 8
     return m
 
+def s2_modes (r, c, hills, board):
+    dr, dc = r % 2, c % 2
+    d0, d1 = EXT[dr * 2 + dc]
+    sr, sc = r // 2, c // 2
+    super_m = int(board[sr][sc]) & 15
+    unit_m = int(board[r % N_SUPER][c % N_SUPER]) & 15
+
+    def one (d):
+        nsr = (sr + DR[d]) % N_SUPER
+        nsc = (sc + DC[d]) % N_SUPER
+        if not hills[nsr][nsc]:
+            return MODE_OFF
+        if super_m & MATE_BITS[d]:
+            return MODE_S2
+        if unit_m & MATE_BITS[d]:
+            return MODE_S1
+        return MODE_OFF
+
+    return one(d0), one(d1)
+
 def nbr_bits (hills, sr, sc):
     m = 0
     for d in range(4):
@@ -136,6 +160,37 @@ def bounds (n):
             maxy = B if maxy is None else max(maxy, B)
     return minx, miny, maxx - minx, maxy - miny
 
+def diam_of ():
+    y, x = np.mgrid[0:CH, 0:CW]
+    lx = x + 0.5 - PAD - UW / 2.0
+    ly = y + 0.5 - PAD - UH / 2.0
+    ax = np.abs(lx) / (UW / 2.0)
+    ay = np.abs(ly) / (UH / 2.0)
+    return ax + ay <= 1.0
+
+DIAM = diam_of()
+
+def face_of ():
+    y, x = np.mgrid[0:CH, 0:CW]
+    dx = x + 0.5 - PAD - UW / 2.0
+    dy = y + 0.5 - PAD - UH / 2.0
+    lim = UW / 2.0
+    reach = 12.0
+    planes = (
+        dx - 2.0 * dy - lim,
+        dx + 2.0 * dy - lim,
+        -dx + 2.0 * dy - lim,
+        -dx - 2.0 * dy - lim,
+    )
+    pos = [p > 0.0 for p in planes]
+    npos = pos[0].astype(np.int8) + pos[1] + pos[2] + pos[3]
+    face = np.full((CH, CW), -1, np.int8)
+    for i in range(4):
+        face[(npos == 1) & pos[i] & (planes[i] <= reach)] = i
+    return face
+
+FACE = face_of()
+
 def cell_rgba (sheet, cw, ch, row, col):
     y, x = row * ch, col * cw
     p = sheet[y:y + ch, x:x + cw].copy()
@@ -155,22 +210,80 @@ def blit (dst, src, ox, oy):
     a = patch[:, :, 3] > 0
     dst[y0:y1, x0:x1][a] = patch[a]
 
-def spr_of (sheet, cw, ch, row, col, z, cache):
-    key = (row, col, z)
+def spr_of (sheet, cw, ch, row, col, z, cache, lips):
+    key = (row, col, z, 1 if lips else 0)
     spr = cache.get(key)
     if spr is not None:
         return spr
     spr = cell_rgba(sheet, cw, ch, row, col)
+    if not lips:
+        spr[~DIAM, 3] = 0
     if z != 1:
         spr = np.array(Image.fromarray(spr, "RGBA").resize((cw * z, ch * z), Image.NEAREST))
     cache[key] = spr
+    return spr
+
+def slot_of (g, r, c, n, hills, board, sheet, cache, fall, fcache, recur):
+    sr, sc = r // g, c // g
+    if not hills[sr][sc]:
+        return None
+    dr, dc = r % g, c % g
+    allow = int(board[sr][sc]) & 15
+    row = r * n + c
+    src, store, col, fn = sheet, cache, None, 0
+    if g == 2 and recur and fall is not None:
+        m0, m1 = s2_modes(r, c, hills, board)
+        if m0 == MODE_S1 or m1 == MODE_S1:
+            src, store, col, fn = fall, fcache, m0 + 3 * m1, 1
+    if col is None:
+        col = mask_of(g, dr, dc, allow, nbr_bits(hills, sr, sc))
+    return src, store, row, col, fn
+
+def nb_cols (r, c, n, cols):
+    t = []
+    for f in range(4):
+        r2 = (r + DR[f]) % n
+        c2 = (c + DC[f]) % n
+        t.append(cols.get((r2, c2), (-1, 0)))
+    return tuple(t)
+
+def lip_fix (full, bodies, r, c, n, g):
+    spr = full.copy()
+    lip = (spr[:, :, 3] > 0) & (~DIAM)
+    if not lip.any():
+        return spr
+    for f in range(4):
+        sel = lip & (FACE == f)
+        if not sel.any():
+            continue
+        ru = r + DR[f]
+        cu = c + DC[f]
+        r2, c2 = ru % n, cu % n
+        if (r2 // g, c2 // g) != (r // g, c // g):
+            continue
+        body = bodies.get((r2, c2))
+        if body is None:
+            continue
+        ys, xs = np.nonzero(sel)
+        lx2 = (c - r - (cu - ru)) * DX + xs - PAD
+        ly2 = (c + r - (cu + ru)) * DY + ys - PAD
+        px = lx2 + PAD
+        py = ly2 + PAD
+        good = (px >= 0) & (py >= 0) & (px < CW) & (py < CH)
+        if not np.any(good):
+            continue
+        ys = ys[good]
+        xs = xs[good]
+        bb = body[py[good], px[good]]
+        m = bb[:, 3] > 0
+        spr[ys[m], xs[m]] = bb[m]
     return spr
 
 def px_ring (cx, cy, dx, dy, minx, miny, z):
     raw = ((cx, cy - dy), (cx + dx, cy), (cx, cy + dy), (cx - dx, cy), (cx, cy - dy))
     return [((x - minx) * z, (y - miny) * z) for x, y in raw]
 
-def paint (sheet, cw, ch, g, hills, board, z, cache):
+def paint (sheet, cw, ch, g, hills, board, z, cache, fall=None, fcache=None, recur=False, lips=True):
     n = N_SUPER * g
     minx, miny, bw, bh = bounds(n)
     dst = np.empty((bh * z, bw * z, 4), dtype=np.uint8)
@@ -185,20 +298,38 @@ def paint (sheet, cw, ch, g, hills, board, z, cache):
     order = [(r, c) for r in range(n) for c in range(n)]
     order.sort(key=lambda t: (t[0] + t[1], -t[1]))
     nspr = 0
+    nfall = 0
+    slots = []
+    cols = {}
     for r, c in order:
-        sr, sc = r // g, c // g
-        if not hills[sr][sc]:
+        got = slot_of(g, r, c, n, hills, board, sheet, cache, fall, fcache, recur)
+        if got is None:
             continue
-        dr, dc = r % g, c % g
-        allow = int(board[sr][sc]) & 15
-        mask = mask_of(g, dr, dc, allow, nbr_bits(hills, sr, sc))
-        row = r * n + c
-        spr = spr_of(sheet, cw, ch, row, mask, z, cache)
+        src, store, row, col, fn = got
+        slots.append((r, c, src, store, row, col))
+        cols[(r, c)] = (col, 1 if src is fall else 0)
+        nspr += 1
+        nfall += fn
+    bodies = {}
+    if lips:
+        for r, c, src, store, row, col in slots:
+            bodies[(r, c)] = spr_of(src, cw, ch, row, col, 1, store, False)
+    for r, c, src, store, row, col in slots:
+        if lips:
+            key = (row, col, z, 2, nb_cols(r, c, n, cols))
+            spr = store.get(key)
+            if spr is None:
+                full = spr_of(src, cw, ch, row, col, 1, store, True)
+                spr = lip_fix(full, bodies, r, c, n, g)
+                if z != 1:
+                    spr = np.array(Image.fromarray(spr, "RGBA").resize((cw * z, ch * z), Image.NEAREST))
+                store[key] = spr
+        else:
+            spr = spr_of(src, cw, ch, row, col, z, store, False)
         cx, cy = unit_xy(r, c)
         ox = int((cx - cw // 2 - minx) * z)
         oy = int((cy - ch // 2 - miny) * z)
         blit(dst, spr, ox, oy)
-        nspr += 1
     im = Image.fromarray(dst, "RGBA")
     pen = ImageDraw.Draw(im)
     sdx, sdy = DX * g, DY * g
@@ -207,7 +338,7 @@ def paint (sheet, cw, ch, g, hills, board, z, cache):
             cx, cy = super_xy(sr, sc, g)
             col = COL_ON if hills[sr][sc] else COL_OFF
             pen.line(px_ring(cx, cy, sdx, sdy, minx, miny, z), fill=col, width=2)
-    return np.array(im), minx, miny, nspr
+    return np.array(im), minx, miny, nspr, nfall
 
 def hit_super (wx, wy, g):
     dx, dy = DX * g, DY * g
@@ -239,7 +370,11 @@ class ContainerView:
         self.m_cw = CW
         self.m_ch = CH
         self.m_board = None
+        self.m_fall = None
         self.m_cache = {}
+        self.m_fcache = {}
+        self.m_recur = tk.IntVar(value=0)
+        self.m_lips = 1
         self.m_view = None
         self.m_photo = None
         self.m_minx = 0
@@ -263,12 +398,16 @@ class ContainerView:
         tk.Button(bar, text="Zoom -", width=8, command=self.on_zoom_out).pack(side=tk.LEFT, padx=(8, 2))
         tk.Button(bar, text="Zoom +", width=8, command=self.on_zoom_in).pack(side=tk.LEFT, padx=2)
         tk.Button(bar, text="Clear", command=self.on_clear).pack(side=tk.LEFT, padx=8)
+        self.m_blips = tk.Button(bar, text="Lips on", width=10, command=self.on_lips)
+        self.m_blips.pack(side=tk.LEFT, padx=2)
+        tk.Checkbutton(
+            bar, text="s2 to s1", variable=self.m_recur, command=self.on_recur).pack(side=tk.LEFT, padx=4)
         self.m_l = tk.Label(bar, text="", anchor=tk.W)
         self.m_l.pack(side=tk.LEFT, padx=8)
         tk.Button(bar, text="Exit", command=self.m_root.destroy).pack(side=tk.RIGHT, padx=2)
         tk.Label(
             self.m_root,
-            text="Click a super to toggle the hill. Edges wrap around the 4x4. Drag to pan.").pack(
+            text="Click a super to toggle the hill. Edges wrap. Lips drops the band. s2 to s1 uses the fallback sheet.").pack(
             side=tk.TOP, anchor=tk.W, padx=6)
         self.m_can = tk.Canvas(
             self.m_root, width=CAN_W, height=CAN_H, bg="#2a2a2a", highlightthickness=0)
@@ -295,6 +434,16 @@ class ContainerView:
         if self.m_z > ZOOM_MIN:
             self.m_z -= 1
             self.redraw(True)
+
+    def on_lips (self):
+        self.m_lips = 0 if self.m_lips else 1
+        self.m_blips.config(text="Lips on" if self.m_lips else "Lips off")
+        self.redraw(False)
+
+    def on_recur (self):
+        self.m_cache = {}
+        self.m_fcache = {}
+        self.redraw(False)
 
     def on_clear (self):
         self.m_hills = [[0 for _ in range(N_SUPER)] for _ in range(N_SUPER)]
@@ -356,21 +505,39 @@ class ContainerView:
         self.m_cw = cw
         self.m_ch = ch
         self.m_board = board
+        self.m_fall = self._load_fall()
         self.m_cache = {}
+        self.m_fcache = {}
         self.redraw(True)
+
+    def _load_fall (self):
+        d = os.path.join(OUT_ROOT, "sprite_containers", "s2s1", "sheet.png")
+        if not os.path.isfile(d):
+            return None
+        img = np.array(Image.open(d).convert("RGBA"))
+        if img.shape[0] < CH or img.shape[1] < CW:
+            return None
+        return img
 
     def redraw (self, recenter):
         if self.m_sheet is None or self.m_board is None:
             return
         g = self.g()
-        img, minx, miny, nspr = paint(
-            self.m_sheet, self.m_cw, self.m_ch, g, self.m_hills, self.m_board, self.m_z, self.m_cache)
+        recur = g == 2 and bool(self.m_recur.get())
+        img, minx, miny, nspr, nfall = paint(
+            self.m_sheet, self.m_cw, self.m_ch, g, self.m_hills, self.m_board, self.m_z, self.m_cache,
+            self.m_fall, self.m_fcache, recur, bool(self.m_lips))
         self.m_view = img
         self.m_minx = minx
         self.m_miny = miny
         nh = sum(sum(row) for row in self.m_hills)
-        self.m_l.config(text="s%d  %dx%d  hills %d/%d  sprites %d" % (
-            g, N_SUPER * g, N_SUPER * g, nh, N_SUPER * N_SUPER, nspr))
+        text = "s%d  %dx%d  hills %d/%d  sprites %d" % (
+            g, N_SUPER * g, N_SUPER * g, nh, N_SUPER * N_SUPER, nspr)
+        if recur:
+            text += "  s2>s1 %d" % nfall
+        if not self.m_lips:
+            text += "  lips off"
+        self.m_l.config(text=text)
         if recenter:
             self.m_panx = (CAN_W - img.shape[1]) // 2
             self.m_pany = (CAN_H - img.shape[0]) // 2
