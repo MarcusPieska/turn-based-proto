@@ -25,6 +25,8 @@ JOBS = (
     (4, "s4", NOISE_CFG_S4, "s4"),
     (2, "s2s1", NOISE_CFG_S2, "s2s1"),
     (4, "s4s2", NOISE_CFG_S4, "s4s2"),
+    (4, "s4s1", NOISE_CFG_S4, "s4s1"),
+    (4, "s4s1d", NOISE_CFG_S4, "s4s1d"),
 )
 AMBIENT = 0.22
 LIP_KEEP = 2

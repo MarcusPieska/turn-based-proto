@@ -11,20 +11,67 @@ from tkinter import messagebox
 import numpy as np
 from PIL import Image, ImageDraw, ImageTk
 
-from header import OUT_ROOT, MATE_BITS
+from header import OUT_ROOT, MATE_BITS, UNIT_W, UNIT_H
+from common import make_mask
 from container_view import (
-    BG, COL_UNIT, CAN_W, CAN_H, ZOOM_MIN, ZOOM_MAX, DRAG_MIN,
+    BG, COL_UNIT, ZOOM_MIN, ZOOM_MAX, DRAG_MIN,
     N_SUPER, SIZES, DX, DY, CW, DR, DC, EXT,
     MODE_OFF, MODE_S2, MODE_S1,
     unit_xy, mask_of, load_board, blit, spr_of, px_ring)
 from lift_view import lift_dir, read_cfg, cell_origin
-from s4s2_bake import quad_dirs, MODE_OFF as F_OFF, MODE_S4 as F_S4, MODE_S2 as F_S2
+from s4s2_bake import quad_dirs, face_s2, face_s4, MODE_OFF as F_OFF, MODE_S4 as F_S4, MODE_S2 as F_S2
+from s4s1d_bake import (
+    MODE_OFF as D_OFF, MODE_S4 as D_S4, MODE_S2 as D_S2, MODE_S1 as D_S1, MODE_BODY as D_BODY,
+    N_MODE as D_N)
+
+'''
+4444
+4444
+44221
+4422
+5555
+5555
+5555
+
+4444
+4444
+44441
+4444
+  22
+  22
+
+
+The mating our map allows:
+4444
+4444
+44441
+4444
+
+We need a non-mating s2 for this:
+4444
+4444
+44221
+4422
+
+The non-mating s2 needs to weld an s1 onto it.
+4444
+4444
+44231
+4422
+
+So, we weld non-mating s2 onto s4, then mating-s1 onto s2
+
+'''
+
 
 #================================================================================================================================#
 #=> - Board -
 #================================================================================================================================#
 
 N_UNIT = N_SUPER * 4
+CAN_W = 1600
+CAN_H = 1000
+FLAT_MASK = make_mask(UNIT_W, UNIT_H)
 SKIP_S1 = 0
 SKIP_S4 = 1
 SKIP_ALL = 2
@@ -32,6 +79,7 @@ SKIP_NAME = ("Skip s1", "Skip s4", "All sizes")
 WELD_MAX = 0
 WELD_ADD = 1
 WELD_NAME = ("Max-pass", "Additive")
+F_S1 = 3
 
 def block_on (hills, r, c, step):
     sr = (r // step) * step
@@ -108,7 +156,7 @@ def s2_fall (hills, board, r, c, recur, skip):
     rr, cc = r % n, c % n
     return rr * n + cc, m0 + 3 * m1
 
-def s4_mode (hills, board, r, c, d, recur):
+def s4_mode (hills, board, r, c, d, recur, skip):
     sr, sc = (r // 4) * 4, (c // 4) * 4
     if d == 0:
         nr, nc = (sr - 1) % N_UNIT, c
@@ -132,17 +180,49 @@ def s4_mode (hills, board, r, c, d, recur):
     if (nsr2, nsc2) != (sr2, sc2) and block_on(hills, nr, nc, 2):
         if mate_on(board, r // 2, c // 2, d):
             return F_S2
+        if recur and skip != SKIP_S1 and mate_on(board, r, c, d):
+            return F_S1
         return F_OFF
+    if skip == SKIP_S1:
+        return F_OFF
+    if mate_on(board, r, c, d):
+        return F_S1
     return F_OFF
 
-def s4_fall (hills, board, r, c, recur):
+def s4_fall (hills, board, r, c, recur, skip):
     d0, d1 = quad_dirs(r % 4, c % 4)
-    m0 = s4_mode(hills, board, r, c, d0, recur)
-    m1 = s4_mode(hills, board, r, c, d1, recur)
+    m0 = s4_mode(hills, board, r, c, d0, recur, skip)
+    m1 = s4_mode(hills, board, r, c, d1, recur, skip)
+    if m0 != F_S2 and m0 != F_S4:
+        m0 = F_OFF
+    if m1 != F_S2 and m1 != F_S4:
+        m1 = F_OFF
     if m0 != F_S2 and m1 != F_S2:
         return None
     n = N_SUPER * 4
     return (r % n) * n + (c % n), m0 + 3 * m1
+
+def face_mode (hills, board, r, c, d, recur, skip):
+    dr, dc = r % 4, c % 4
+    m = s4_mode(hills, board, r, c, d, recur, skip)
+    if m == F_S1 and face_s2(dr, dc, d):
+        return D_S1
+    if m == F_S2 and face_s2(dr, dc, d):
+        return D_S2
+    if m == F_S2:
+        return D_BODY
+    if m == F_S4 and face_s4(dr, dc, d):
+        return D_S4
+    return D_OFF
+
+def s4_s1d (hills, board, r, c, recur, skip):
+    d0, d1 = quad_dirs(r % 4, c % 4)
+    m0 = face_mode(hills, board, r, c, d0, recur, skip)
+    m1 = face_mode(hills, board, r, c, d1, recur, skip)
+    if m0 != D_S1 and m1 != D_S1:
+        return None
+    n = N_SUPER * 4
+    return (r % n) * n + (c % n), m0 + D_N * m1
 
 def flip (hills, r, c, skip):
     if skip == SKIP_S1:
@@ -230,7 +310,31 @@ def bounds_of (cw, foot, head):
             maxy = B if maxy is None else max(maxy, B)
     return minx, miny, maxx - minx, maxy - miny
 
-def paint (pack, fall, wide, hills, z, caches, fcache, wcache, tiles, recur, skip):
+def flat_spr (tex, r, c, z, cache):
+    key = (r, c, z)
+    spr = cache.get(key)
+    if spr is not None:
+        return spr
+    w, h = UNIT_W, UNIT_H
+    rgba = np.zeros((h, w, 4), np.uint8)
+    ys, xs = np.nonzero(FLAT_MASK)
+    tcx, tcy = w * 0.5, h * 0.5
+    ddx, ddy = float(DX), float(DY)
+    ix = (c - r) * ddx + (xs + 0.5 - tcx)
+    iy = (c + r) * ddy + (ys + 0.5 - tcy)
+    bx = 0.5 * (ix / ddx + iy / ddy)
+    by = 0.5 * (iy / ddy - ix / ddx)
+    tht, twt = tex.shape[0], tex.shape[1]
+    sx = np.floor(bx * w).astype(np.int32) % twt
+    sy = np.floor(by * h).astype(np.int32) % tht
+    rgba[ys, xs, :3] = tex[sy, sx]
+    rgba[ys, xs, 3] = 255
+    if z != 1:
+        rgba = np.array(Image.fromarray(rgba, "RGBA").resize((w * z, h * z), Image.NEAREST))
+    cache[key] = rgba
+    return rgba
+
+def paint (pack, fall, wide, slip, hills, z, caches, fcache, wcache, scache, tiles, recur, skip, tex, flats):
     foot = max(pack[g][2] for g in SIZES)
     head = max(pack[g][3] for g in SIZES)
     minx, miny, bw, bh = bounds_of(CW, foot, head)
@@ -249,25 +353,43 @@ def paint (pack, fall, wide, hills, z, caches, fcache, wcache, tiles, recur, ski
     nspr = 0
     nfall = 0
     nwide = 0
+    nslip = 0
     for r, c in order:
+        if not hills[r][c]:
+            if tex is not None:
+                spr = flat_spr(tex, r, c, z, flats)
+                cx, cy = unit_xy(r, c)
+                blit(dst, spr, int((cx - UNIT_W // 2 - minx) * z), int((cy - UNIT_H // 2 - miny) * z))
+            continue
         g = kind_of(hills, r, c, skip)
         if g is None:
             continue
         got = None
+        use = 0
         if g == 2:
             got = s2_fall(hills, pack[2][4], r, c, recur, skip)
+            use = 2 if got is not None else 0
         elif g == 4:
-            got = s4_fall(hills, pack[4][4], r, c, recur)
-        if got is not None and g == 2:
+            got = s4_s1d(hills, pack[4][4], r, c, recur, skip)
+            use = 1 if got is not None else 0
+            if got is None:
+                got = s4_fall(hills, pack[4][4], r, c, recur, skip)
+                use = 4 if got is not None else 0
+        if use == 2:
             row, col = got
             sheet, oh, foot_g, head_g = fall
             store = fcache
             nfall += 1
-        elif got is not None:
+        elif use == 4:
             row, col = got
             sheet, oh, foot_g, head_g = wide
             store = wcache
             nwide += 1
+        elif use == 1:
+            row, col = got
+            sheet, oh, foot_g, head_g = slip
+            store = scache
+            nslip += 1
         else:
             sheet, oh, foot_g, head_g, board = pack[g]
             row, col = slot(g, r, c, hills, board)
@@ -277,7 +399,7 @@ def paint (pack, fall, wide, hills, z, caches, fcache, wcache, tiles, recur, ski
         ox, oy = cell_origin(cx, cy, CW, foot_g, head_g)
         blit(dst, spr, int((ox - minx) * z), int((oy - miny) * z))
         nspr += 1
-    return dst, minx, miny, nspr, nfall, nwide
+    return dst, minx, miny, nspr, nfall, nwide, nslip
 
 #================================================================================================================================#
 #=> - View -
@@ -289,6 +411,8 @@ class MixView:
         self.m_root.title("Mixed sheets")
         self.m_z = 1
         self.m_tiles = 1
+        self.m_tex = None
+        self.m_flats = {}
         self.m_skip = SKIP_ALL
         self.m_weld = WELD_MAX
         self.m_recur = tk.IntVar(value=0)
@@ -298,11 +422,15 @@ class MixView:
         self.m_wide = None
         self.m_fadd = None
         self.m_wadd = None
+        self.m_slip = None
+        self.m_sadd = None
         self.m_cache = {1: {}, 2: {}, 4: {}}
         self.m_fcache = {}
         self.m_wcache = {}
         self.m_facache = {}
         self.m_wacache = {}
+        self.m_scache = {}
+        self.m_sacache = {}
         self.m_view = None
         self.m_photo = None
         self.m_minx = 0
@@ -327,6 +455,8 @@ class MixView:
         self.m_lz.pack(side=tk.LEFT, padx=4)
         self.m_btiles = tk.Button(bar, text="Tiles on", width=10, command=self.on_tiles)
         self.m_btiles.pack(side=tk.LEFT, padx=(8, 2))
+        self.m_btile = tk.Button(bar, text="Tile all", width=10, command=self.on_tile)
+        self.m_btile.pack(side=tk.LEFT, padx=2)
         tk.Button(bar, text="Clear", command=self.on_clear).pack(side=tk.LEFT, padx=8)
         tk.Button(bar, text="Fill", command=self.on_fill).pack(side=tk.LEFT, padx=2)
         self.m_bskip = tk.Button(bar, text=SKIP_NAME[self.m_skip], width=12, command=self.on_skip)
@@ -365,12 +495,26 @@ class MixView:
         self.m_btiles.config(text="Tiles on" if self.m_tiles else "Tiles off")
         self.redraw(False)
 
+    def tile_full (self):
+        return all(self.m_hills[r][c] for r in range(N_UNIT) for c in range(N_UNIT))
+
+    def tile_label (self):
+        self.m_btile.config(text="Untile" if self.tile_full() else "Tile all")
+
+    def on_tile (self):
+        v = 0 if self.tile_full() else 1
+        self.m_hills = [[v for _ in range(N_UNIT)] for _ in range(N_UNIT)]
+        self.tile_label()
+        self.redraw(False)
+
     def on_clear (self):
         self.m_hills = [[0 for _ in range(N_UNIT)] for _ in range(N_UNIT)]
+        self.tile_label()
         self.redraw(False)
 
     def on_fill (self):
         self.m_hills = [[1 for _ in range(N_UNIT)] for _ in range(N_UNIT)]
+        self.tile_label()
         self.redraw(False)
 
     def on_skip (self):
@@ -423,6 +567,7 @@ class MixView:
             return
         r, c = hit
         flip(self.m_hills, r, c, self.m_skip)
+        self.tile_label()
         self.redraw(False)
 
     def reload (self):
@@ -432,11 +577,15 @@ class MixView:
             wide = load_mate("s4s2", N_SUPER * 4, 9)
             fadd = load_mate("s2s1", N_SUPER * 2, 9, "sheet_project_add.png")
             wadd = load_mate("s4s2", N_SUPER * 4, 9, "sheet_project_add.png")
+            slip = load_mate("s4s1d", N_SUPER * 4, D_N * D_N)
+            sadd = load_mate("s4s1d", N_SUPER * 4, D_N * D_N, "sheet_project_add.png")
             if fall[1:] != pack[2][1:4]:
                 raise RuntimeError("s2s1 cell does not match s2")
             if wide[1:] != pack[4][1:4]:
                 raise RuntimeError("s4s2 cell does not match s4")
-            if fadd[1:] != fall[1:] or wadd[1:] != wide[1:]:
+            if slip[1:] != pack[4][1:4]:
+                raise RuntimeError("s4s1d cell does not match s4")
+            if fadd[1:] != fall[1:] or wadd[1:] != wide[1:] or sadd[1:] != slip[1:]:
                 raise RuntimeError("additive sheet does not match the max-pass sheet")
         except Exception as ex:
             messagebox.showerror("Mixed sheets", str(ex), parent=self.m_root)
@@ -447,25 +596,35 @@ class MixView:
         self.m_wide = wide
         self.m_fadd = fadd
         self.m_wadd = wadd
+        self.m_slip = slip
+        self.m_sadd = sadd
         self.m_cache = {1: {}, 2: {}, 4: {}}
         self.m_fcache = {}
         self.m_wcache = {}
         self.m_facache = {}
         self.m_wacache = {}
+        self.m_scache = {}
+        self.m_sacache = {}
+        self.m_flats = {}
+        fab = read_cfg(os.path.join(lift_dir(1), "sheet.cfg")).get("fabric", "")
+        self.m_tex = np.asarray(Image.open(fab).convert("RGB")) if fab and os.path.isfile(fab) else None
         self.redraw(True)
 
     def redraw (self, recenter):
         if self.m_pack is None or self.m_fall is None or self.m_wide is None:
             return
-        if self.m_fadd is None or self.m_wadd is None:
+        if self.m_fadd is None or self.m_wadd is None or self.m_slip is None or self.m_sadd is None:
             return
         if self.m_weld == WELD_ADD:
-            fall, wide, fcache, wcache = self.m_fadd, self.m_wadd, self.m_facache, self.m_wacache
+            fall, wide, slip = self.m_fadd, self.m_wadd, self.m_sadd
+            fcache, wcache, scache = self.m_facache, self.m_wacache, self.m_sacache
         else:
-            fall, wide, fcache, wcache = self.m_fall, self.m_wide, self.m_fcache, self.m_wcache
-        img, minx, miny, nspr, nfall, nwide = paint(
-            self.m_pack, fall, wide, self.m_hills, self.m_z, self.m_cache, fcache,
-            wcache, self.m_tiles, bool(self.m_recur.get()), self.m_skip)
+            fall, wide, slip = self.m_fall, self.m_wide, self.m_slip
+            fcache, wcache, scache = self.m_fcache, self.m_wcache, self.m_scache
+        img, minx, miny, nspr, nfall, nwide, nslip = paint(
+            self.m_pack, fall, wide, slip, self.m_hills, self.m_z, self.m_cache, fcache,
+            wcache, scache, self.m_tiles, bool(self.m_recur.get()), self.m_skip,
+            self.m_tex, self.m_flats)
         self.m_view = img
         self.m_minx = minx
         self.m_miny = miny
@@ -476,6 +635,8 @@ class MixView:
             text += "  s2s1 %d" % nfall
         if nwide:
             text += "  s4s2 %d" % nwide
+        if nslip:
+            text += "  s4s1d %d" % nslip
         self.m_l.config(text=text)
         if recenter:
             self.m_panx = (CAN_W - img.shape[1]) // 2

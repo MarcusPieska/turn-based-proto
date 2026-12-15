@@ -8,6 +8,8 @@ python3 mate_map_bake.py
 python3 container_bake.py
 python3 s2s1_bake.py
 python3 s4s2_bake.py
+python3 s4s1_bake.py
+python3 s4s1d_bake.py
 python3 lift_bake.py
 
 # Testing tools. Not run here. None take arguments; the window holds the options.
