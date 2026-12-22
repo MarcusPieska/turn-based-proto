@@ -33,6 +33,16 @@ class CurveWin:
         tk.Button(bar, text="Set Default", command=self.on_default).pack(side=tk.LEFT, padx=2)
         tk.Button(bar, text="Reset", command=self.on_reset).pack(side=tk.LEFT, padx=2)
         tk.Button(bar, text="Close", command=self.on_close).pack(side=tk.RIGHT, padx=2)
+        pick = tk.Frame(self.m_win)
+        pick.pack(side=tk.TOP, fill=tk.X, padx=4)
+        self.m_list = tk.Listbox(pick, height=5, width=28, exportselection=False)
+        self.m_list.pack(side=tk.LEFT, padx=2, pady=2)
+        sb = tk.Scrollbar(pick, command=self.m_list.yview)
+        self.m_list.config(yscrollcommand=sb.set)
+        sb.pack(side=tk.LEFT, fill=tk.Y)
+        tk.Button(pick, text="Load", command=self.on_load).pack(side=tk.LEFT, padx=8)
+        self.m_list.bind("<Double-Button-1>", lambda _e: self.on_load())
+        self._fill()
         self.m_can = tk.Canvas(
             self.m_win, width=CURVE_CANVAS_W, height=CURVE_CANVAS_H,
             bg="#1a1a1a", highlightthickness=1)
@@ -153,6 +163,28 @@ class CurveWin:
         self.m_pts = self.m_lib.clamp_pts(self.m_pts)
         self.draw()
 
+    def _fill (self):
+        self.m_list.delete(0, tk.END)
+        names = self.m_lib.list_lines()
+        for name in names:
+            self.m_list.insert(tk.END, name)
+        if self.m_name in names:
+            i = names.index(self.m_name)
+            self.m_list.selection_set(i)
+            self.m_list.see(i)
+
+    def on_load (self):
+        sel = self.m_list.curselection()
+        if not sel:
+            return
+        name = self.m_list.get(int(sel[0]))
+        self.m_name = name
+        self.m_pts = self.m_lib.load_line(name)
+        self.m_win.title("%s: %s" % (self.m_title, self.m_name))
+        self.draw()
+        if self.m_on:
+            self.m_on(self.m_name)
+
     def on_reset (self):
         self.m_pts = self.m_lib.default_pts()
         self.draw()
@@ -171,6 +203,7 @@ class CurveWin:
         self.m_name = self.m_lib.save_line(name, self.m_pts)
         self.m_lib.set_active(self.m_name)
         self.m_win.title("%s: %s" % (self.m_title, self.m_name))
+        self._fill()
         if self.m_on:
             self.m_on(self.m_name)
 

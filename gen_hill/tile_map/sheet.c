@@ -135,29 +135,46 @@ static int own_gray (const uint8_t *map, int mw, int mh, int minx, int miny,
 	return 1;
 }
 
-static int lip_gray (const uint8_t *map, const uint8_t *mate, int mw, int mh, int minx, int miny,
-	int g, int n, int r, int c, int lx, int ly, int face, int mv2, int *gray)
+static int lip_unit (int g, int n, int r, int c, int lx, int ly, int face,
+	int *ru, int *cu, int *lx2, int *ly2)
 {
-	int ru = r + FACE_DR[face];
-	int cu = c + FACE_DC[face];
 	int cx = (c - r) * DX;
 	int cy = (c + r) * DY - (g - 1) * DY;
 	int wx = cx - UW / 2 + lx;
 	int wy = cy - UH / 2 + ly;
-	int cxu = (cu - ru) * DX;
-	int cyu = (cu + ru) * DY - (g - 1) * DY;
-	int lx2 = wx - (cxu - UW / 2);
-	int ly2 = wy - (cyu - UH / 2);
-	int r2, c2, cx2, cy2, mx, my, nv, mv;
+	int ru0 = r + FACE_DR[face];
+	int cu0 = c + FACE_DC[face];
+	int cxu = (cu0 - ru0) * DX;
+	int cyu = (cu0 + ru0) * DY - (g - 1) * DY;
+	int x2 = wx - (cxu - UW / 2);
+	int y2 = wy - (cyu - UH / 2);
+	if (x2 < 0 || y2 < 0 || x2 >= UW || y2 >= UH) return 0;
+	if (!in_unit(x2, y2)) return 0;
+	*ru = wrap(ru0, n);
+	*cu = wrap(cu0, n);
+	*lx2 = x2;
+	*ly2 = y2;
+	return 1;
+}
+
+static int lip_pos (int g, int n, int r, int c, int lx, int ly, int face, int minx, int miny,
+	int *mx, int *my)
+{
+	int ru, cu, lx2, ly2, cx2, cy2;
+	if (!lip_unit(g, n, r, c, lx, ly, face, &ru, &cu, &lx2, &ly2)) return 0;
+	cx2 = (cu - ru) * DX;
+	cy2 = (cu + ru) * DY - (g - 1) * DY;
+	*mx = cx2 - UW / 2 + lx2 - minx;
+	*my = cy2 - UH / 2 + ly2 - miny;
+	return 1;
+}
+
+static int lip_gray (const uint8_t *map, const uint8_t *mate, int mw, int mh, int minx, int miny,
+	int g, int n, int r, int c, int lx, int ly, int face, int mv2, int *gray)
+{
+	int mx, my, nv, mv;
 	*gray = 0;
-	if (lx2 < 0 || ly2 < 0 || lx2 >= UW || ly2 >= UH) return 1;
-	if (!in_unit(lx2, ly2)) return 1;
-	r2 = wrap(ru, n);
-	c2 = wrap(cu, n);
-	cx2 = (c2 - r2) * DX;
-	cy2 = (c2 + r2) * DY - (g - 1) * DY;
-	mx = cx2 - UW / 2 + lx2 - minx;
-	my = cy2 - UH / 2 + ly2 - miny;
+	if (!lip_pos(g, n, r, c, lx, ly, face, minx, miny, &mx, &my)) return 1;
 	nv = 0;
 	mv = 0;
 	take(map, mw, mh, mx, my, &nv);
@@ -261,6 +278,41 @@ static int sg_super_mask (int g, int dr, int dc, int mask)
 	return mask & sg_half(g, dr, dc);
 }
 
+static int sg_canon (int g, int dr, int dc, int allow)
+{
+	if (g == 4) return sg_half(g, dr, dc) & allow;
+	if (g == 1) return allow & 15;
+	return sg_forced(g, dr, dc) | sg_optional(g, dr, dc, allow);
+}
+
+static void nbr_sm (int g, int r, int c, int ru, int cu, int allow_m, int mask,
+	const uint8_t *allow, int n, int *sm_out, int *csm)
+{
+	int dr = ru % g;
+	int dc = cu % g;
+	int drop = sg_canon(g, r % g, c % g, allow_m) & ~mask & 15;
+	int canon = sg_canon(g, dr, dc, allow[ru * n + cu] & 15);
+	int sm = canon;
+	int i, k, noff = 0;
+	int osr[4], osc[4];
+	int nsr = ru / g;
+	int nsc = cu / g;
+	*csm = (g == 1) ? canon : (canon & sg_half(g, dr, dc));
+	for (i = 0; i < 4; i++) {
+		if ((drop & FACE_BIT[i]) == 0) continue;
+		osr[noff] = wrap(r / g + FACE_DR[i], MAP_N);
+		osc[noff] = wrap(c / g + FACE_DC[i], MAP_N);
+		noff++;
+	}
+	for (i = 0; i < 4; i++) {
+		int dsr = wrap(nsr + FACE_DR[i], MAP_N);
+		int dsc = wrap(nsc + FACE_DC[i], MAP_N);
+		if ((sm & FACE_BIT[i]) == 0) continue;
+		for (k = 0; k < noff; k++) if (osr[k] == dsr && osc[k] == dsc) sm &= ~FACE_BIT[i];
+	}
+	*sm_out = (g == 1) ? sm : (sm & sg_half(g, dr, dc));
+}
+
 static int sg_gv (const uint8_t *gs, int g, int sr, int sc, int r, int c, int lx, int ly, int sm)
 {
 	int stw = UW * g;
@@ -282,6 +334,85 @@ static int sg_gv (const uint8_t *gs, int g, int sr, int sc, int r, int c, int lx
 }
 
 /*==============================================================================================================================*/
+/*=> - Layer mix: own size plus s1 (and s2 for s4), tone curve, weighted max plus add-back -                                    */
+/*==============================================================================================================================*/
+
+typedef struct {
+	const uint8_t *m1;
+	const uint8_t *m2;
+	const uint8_t *g1;
+	const uint8_t *gs2;
+	int w1, h1, x1, y1;
+	int w2, h2, x2, y2;
+	const double *lut;
+	int nlut;
+	double wt[3];
+	double add;
+} Mix;
+
+static double lut_at (const Mix *mx, double v)
+{
+	double x;
+	int i0, i1;
+	if (v < 0.0) v = 0.0;
+	if (v > 1.0) v = 1.0;
+	if (!mx->lut || mx->nlut <= 1) return v;
+	x = v * (double)(mx->nlut - 1);
+	i0 = (int)x;
+	i1 = i0 + 1 < mx->nlut ? i0 + 1 : mx->nlut - 1;
+	return mx->lut[i0] + (mx->lut[i1] - mx->lut[i0]) * (x - (double)i0);
+}
+
+static double lay1 (const Mix *mx, int r, int c, int lx, int ly, int m1)
+{
+	int nv = 0;
+	int gv = mx->g1[((size_t)(m1 & 15) * (size_t)UH + (size_t)ly) * (size_t)UW + (size_t)lx];
+	own_gray(mx->m1, mx->w1, mx->h1, mx->x1, mx->y1, 1, r % MAP_N, c % MAP_N, lx, ly, &nv);
+	return lut_at(mx, (double)nv * (double)gv / 65025.0);
+}
+
+static double lay2 (const Mix *mx, int r, int c, int lx, int ly, int m1)
+{
+	int n2 = MAP_N * 2;
+	int r2 = r % n2;
+	int c2 = c % n2;
+	int nv = 0;
+	int gv = sg_gv(mx->gs2, 2, r2 / 2, c2 / 2, r2, c2, lx, ly, m1 & sg_half(2, r2 % 2, c2 % 2));
+	own_gray(mx->m2, mx->w2, mx->h2, mx->x2, mx->y2, 2, r2, c2, lx, ly, &nv);
+	return lut_at(mx, (double)nv * (double)gv / 65025.0);
+}
+
+static void put_mix (uint8_t *p, const Mix *mx, int g, int gray, int ok, int r, int c, int lx, int ly, int m1)
+{
+	double v[3], best, sum, out;
+	int k, n = 0;
+	if (!mx) {
+		put_gray(p, gray);
+		return;
+	}
+	v[n++] = mx->wt[g == 1 ? 0 : (g == 2 ? 1 : 2)] * lut_at(mx, (double)gray / 255.0);
+	if (ok && g >= 2 && mx->wt[0] > 0.0) v[n++] = mx->wt[0] * lay1(mx, r, c, lx, ly, m1);
+	if (ok && g == 4 && mx->wt[1] > 0.0) v[n++] = mx->wt[1] * lay2(mx, r, c, lx, ly, m1);
+	best = v[0];
+	sum = 0.0;
+	for (k = 0; k < n; k++) {
+		if (v[k] > best) best = v[k];
+		sum += v[k];
+	}
+	out = best + mx->add * (sum - best);
+	if (out < 0.0) out = 0.0;
+	if (out > 1.0) out = 1.0;
+	put_gray(p, (int)(out * 255.0 + 0.5));
+}
+
+static int lip_m1 (int g, int r, int c, int ru, int cu, int face, int mask)
+{
+	int m = sg_forced(g, ru % g, cu % g) | FACE_BIT[(face + 2) % 4];
+	if (ru / g == r / g && cu / g == c / g) m |= mask & sg_rim(g, ru % g, cu % g);
+	return m;
+}
+
+/*==============================================================================================================================*/
 /*=> - Exports -                                                                                                                */
 /*==============================================================================================================================*/
 
@@ -292,12 +423,14 @@ int sc_wh (int g, int *w, int *h, int *cw, int *ch, int *rows, int *cols)
 	return 0;
 }
 
-int sc_build (int g, const uint8_t *map, int mw, int mh, const uint8_t *allow,
-	const uint8_t *mate, const uint8_t *grad, const uint8_t *g2, uint8_t *dst)
+static int build_at (int g, const uint8_t *map, int mw, int mh, const uint8_t *allow,
+	const uint8_t *mate, const uint8_t *grad, const uint8_t *g2, uint8_t *dst,
+	int lip_mode, const uint8_t *lipw, const Mix *mix)
 {
 	int minx, miny, bw, bh, sw, sh, cw, ch, rows, cols, n;
 	int r, c, mask, y, x;
 	if (!ok_g(g) || !map || !allow || !mate || !grad || !dst || mw < 1 || mh < 1) return -1;
+	if (lip_mode && !lipw) return -1;
 	if ((g == 2 || g == 4) && !g2) return -1;
 	bounds(g, &minx, &miny, &bw, &bh);
 	if (mw != bw || mh != bh) return -1;
@@ -336,15 +469,52 @@ int sc_build (int g, const uint8_t *map, int mw, int mh, const uint8_t *allow,
 								gv = sg_gv(g2, g, r / g, c / g, r, c, lx, ly, sm);
 							} else gv = gm[(size_t)ly * (size_t)UW + (size_t)lx];
 							own_gray(map, mw, mh, minx, miny, g, r, c, lx, ly, &nv);
-							put_gray(p, (nv * gv + 127) / 255);
+							put_mix(p, mix, g, (nv * gv + 127) / 255, 1, r, c, lx, ly, sg_faces(g, r % g, c % g, mask));
 						} else if (kind == 2) {
-							int fix = -1;
-							if ((g == 2 || g == 4) && (FACE_BIT[face] & sg_forced(g, r % g, c % g))) {
-								int sm = sg_super_mask(g, r % g, c % g, mask);
-								fix = sg_gv(g2, g, r / g, c / g, r, c, lx, ly, sm);
+							if (lip_mode == 2) {
+								int ru, cu, lx2, ly2, mx, my, hv, sm, csm;
+								hv = 0;
+								if (!lip_unit(g, n, r, c, lx, ly, face, &ru, &cu, &lx2, &ly2))
+									put_mag(p);
+								else {
+									int cx2 = (cu - ru) * DX;
+									int cy2 = (cu + ru) * DY - (g - 1) * DY;
+									mx = cx2 - UW / 2 + lx2 - minx;
+									my = cy2 - UH / 2 + ly2 - miny;
+									nbr_sm(g, r, c, ru, cu, allow_m, mask, allow, n, &sm, &csm);
+									if (sm != csm && take(map, mw, mh, mx, my, &hv)) {
+										int gv;
+										if (g == 1)
+											gv = grad[((size_t)sm * (size_t)UH + (size_t)ly2) * (size_t)UW
+												+ (size_t)lx2];
+										else
+											gv = sg_gv(g2, g, ru / g, cu / g, ru, cu, lx2, ly2, sm);
+										int m1 = lip_m1(g, r, c, ru, cu, face, mask);
+										put_mix(p, mix, g, (hv * gv + 127) / 255, 1, ru, cu, lx2, ly2, m1);
+									} else if (take(lipw, mw, mh, mx, my, &hv))
+										put_mix(p, mix, g, hv, 1, ru, cu, lx2, ly2, lip_m1(g, r, c, ru, cu, face, mask));
+									else
+										put_mag(p);
+								}
+							} else {
+								int fix = -1;
+								if ((g == 2 || g == 4) && (FACE_BIT[face] & sg_forced(g, r % g, c % g))) {
+									int sm = sg_super_mask(g, r % g, c % g, mask);
+									fix = sg_gv(g2, g, r / g, c / g, r, c, lx, ly, sm);
+								} else if (lip_mode) {
+									int mx, my;
+									if (lip_pos(g, n, r, c, lx, ly, face, minx, miny, &mx, &my)
+										&& mx >= 0 && my >= 0 && mx < mw && my < mh) {
+										fix = lipw[((size_t)mask * (size_t)mh + (size_t)my) * (size_t)mw
+											+ (size_t)mx];
+									}
+								}
+								lip_gray(map, mate, mw, mh, minx, miny, g, n, r, c, lx, ly, face, fix, &nv);
+								int ru = 0, cu = 0, lx2 = 0, ly2 = 0;
+								int ok = lip_unit(g, n, r, c, lx, ly, face, &ru, &cu, &lx2, &ly2);
+								int m1 = ok ? lip_m1(g, r, c, ru, cu, face, mask) : 0;
+								put_mix(p, mix, g, nv, ok, ru, cu, lx2, ly2, m1);
 							}
-							lip_gray(map, mate, mw, mh, minx, miny, g, n, r, c, lx, ly, face, fix, &nv);
-							put_gray(p, nv);
 						}
 					}
 				}
@@ -352,6 +522,50 @@ int sc_build (int g, const uint8_t *map, int mw, int mh, const uint8_t *allow,
 		}
 	}
 	return 0;
+}
+
+int sc_build (int g, const uint8_t *map, int mw, int mh, const uint8_t *allow,
+	const uint8_t *mate, const uint8_t *grad, const uint8_t *g2, uint8_t *dst,
+	int lip_mode, const uint8_t *lipw)
+{
+	return build_at(g, map, mw, mh, allow, mate, grad, g2, dst, lip_mode, lipw, NULL);
+}
+
+int sc_mix (int g, const uint8_t *map, int mw, int mh, const uint8_t *allow,
+	const uint8_t *mate, const uint8_t *grad, const uint8_t *g2, uint8_t *dst,
+	int lip_mode, const uint8_t *lipw,
+	const uint8_t *m1, int w1, int h1, const uint8_t *m2, int w2, int h2, const uint8_t *gs2,
+	const double *lut, int nlut, const double *wt, double add)
+{
+	Mix mix;
+	int bw, bh;
+	if (!wt) return -1;
+	mix.m1 = m1;
+	mix.m2 = m2;
+	mix.g1 = grad;
+	mix.gs2 = gs2;
+	mix.w1 = w1;
+	mix.h1 = h1;
+	mix.w2 = w2;
+	mix.h2 = h2;
+	mix.x1 = mix.y1 = mix.x2 = mix.y2 = 0;
+	mix.lut = lut;
+	mix.nlut = nlut;
+	mix.wt[0] = wt[0];
+	mix.wt[1] = wt[1];
+	mix.wt[2] = wt[2];
+	mix.add = add < 0.0 ? 0.0 : (add > 1.0 ? 1.0 : add);
+	if (g >= 2 && mix.wt[0] > 0.0) {
+		if (!m1) return -1;
+		bounds(1, &mix.x1, &mix.y1, &bw, &bh);
+		if (w1 != bw || h1 != bh) return -1;
+	} else mix.wt[0] = g == 1 ? mix.wt[0] : 0.0;
+	if (g == 4 && mix.wt[1] > 0.0) {
+		if (!m2 || !gs2) return -1;
+		bounds(2, &mix.x2, &mix.y2, &bw, &bh);
+		if (w2 != bw || h2 != bh) return -1;
+	} else if (g == 4) mix.wt[1] = 0.0;
+	return build_at(g, map, mw, mh, allow, mate, grad, g2, dst, lip_mode, lipw, &mix);
 }
 
 /*==============================================================================================================================*/

@@ -46,7 +46,7 @@ class MixedS4Baker (LargeSheetBaker):
         LargeSheetBaker.__init__(self, cfg_name=cfg_name, gsize=gsize, out_dir=out_dir)
         if out_dir is None:
             self.m_out = os.path.join(
-                OUT_ROOT, "sprite_sheets", "%s-s%d-mixed" % (self.m_cfg_name, self.m_gsize))
+                OUT_ROOT, "sprite_sheets_hill", "%s-s%d-mixed" % (self.m_cfg_name, self.m_gsize))
         self.m_s2_unit_cache = {}
 
     def _ensure_g (self, g):
@@ -224,7 +224,7 @@ class MixedS4Baker (LargeSheetBaker):
             cell_w=uw + 2 * upp, tile_h=uh + 2 * upp, pad_top=pad_top,
             n_rows=un * un, n_cols=N_EXT_COLS, gap_x=SHEET_GAP_X,
             diam_w=uw, diam_h=uh, pix_pad=upp, super_n=step, mate_n=un)
-        self.m_out = os.path.join(OUT_ROOT, "sprite_sheets", "%s-s%d-mixed" % (self.m_cfg_name, self.m_gsize))
+        self.m_out = os.path.join(OUT_ROOT, "sprite_sheets_hill", "%s-s%d-mixed" % (self.m_cfg_name, self.m_gsize))
         self.m_super = step
         self.m_layout = lay
         self.m_fw, self.m_fh = uw, uh

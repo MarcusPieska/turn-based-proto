@@ -45,9 +45,9 @@ NOISE_CY = 400.0
 NOISE_RAD = 250.0
 NOISE_RAD_MIN = 10.0
 NOISE_RAD_MAX = 400.0
-NOISE_CFG_S1 = "s1-tuned-v1"
-NOISE_CFG_S2 = "s2-tuned-v1"
-NOISE_CFG_S4 = "s3-tuned-v1"
+NOISE_CFG_S1 = "s1-tuned-v2"
+NOISE_CFG_S2 = "s2-tuned-v2"
+NOISE_CFG_S4 = "s4-tuned-v2"
 NOISE_CFGS = ((1, NOISE_CFG_S1), (2, NOISE_CFG_S2), (4, NOISE_CFG_S4))
 
 #================================================================================================================================#

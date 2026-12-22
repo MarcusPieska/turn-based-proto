@@ -181,6 +181,7 @@ class RectNoiseView:
     def __init__ (self, cfg_name=rcfg.DEFAULT_NAME):
         self.m_cfg, self.m_cfg_path = rcfg.load_named(cfg_name)
         self.m_cfg_name = os.path.splitext(os.path.basename(self.m_cfg_path))[0]
+        self.m_next = None
         rcfg.apply_module(self.m_cfg)
         global MODE_OFF, MODE_NORM, MODE_EQ, MODE_OPTS, ZOOM_MIN, ZOOM_MAX
         global BAR_H, THUMB_R, TRACK_H
@@ -217,6 +218,8 @@ class RectNoiseView:
         self.m_grads_by = {}
         self.m_quads_by = {}
         self.m_g_vars = []
+        self.m_w_vars = {}
+        self.m_lay_win = None
         self._load_grads()
         self.m_curve = self.m_cfg.get("curve") or curve_lib.get_active()
         self.m_lut = rn.bake_curve_lut(curve_lib.load_line(self.m_curve))
@@ -237,25 +240,18 @@ class RectNoiseView:
         tk.Button(bar, text="Reload Mate", command=self.on_reload_mate).pack(side=tk.LEFT, padx=8)
         self.m_l_mate = tk.Label(bar, text="mate %s" % self.m_mate_name, width=16)
         self.m_l_mate.pack(side=tk.LEFT, padx=4)
-        tk.Label(bar, text="Grad").pack(side=tk.LEFT, padx=(8, 2))
         for g in rn.GSIZES:
             on = rcfg._i(self.m_cfg, "grad_s%d" % g, 1 if g == 1 else 0) != 0
-            var = tk.BooleanVar(value=on)
-            self.m_g_vars.append((g, var))
-            tk.Checkbutton(
-                bar, text="s%d" % g, variable=var, command=self.on_gsize_toggle).pack(
-                side=tk.LEFT, padx=2)
-        tk.Label(bar, text="Add").pack(side=tk.LEFT, padx=(8, 2))
-        add0 = rcfg._f(self.m_cfg, "add_back", 0.0)
-        self.m_add_var = tk.DoubleVar(value=add0)
-        self.m_add_sld = tk.Scale(
-            bar, from_=0.0, to=1.0, resolution=0.01,
-            orient=tk.HORIZONTAL, length=100, showvalue=0, variable=self.m_add_var,
-            command=self.on_add_slide)
-        self.m_add_sld.pack(side=tk.LEFT)
-        self.m_add_sld.bind("<ButtonRelease-1>", self.on_add_done)
-        self.m_l_add = tk.Label(bar, text="%.2f" % add0, width=5)
-        self.m_l_add.pack(side=tk.LEFT, padx=2)
+            self.m_g_vars.append((g, tk.BooleanVar(value=on)))
+        sel = self._selected_gsizes()
+        gtop = float(max(sel)) if sel else 1.0
+        for g in rn.GSIZES:
+            self.m_w_vars[g] = tk.DoubleVar(value=rcfg._f(self.m_cfg, "layer_w_s%d" % g, min(1.0, g / gtop)))
+        self.m_add_var = tk.DoubleVar(value=rcfg._f(self.m_cfg, "add_back", 0.0))
+        tk.Button(bar, text="Layers", command=self.on_layers).pack(side=tk.LEFT, padx=(8, 2))
+        self.m_l_lay = tk.Label(bar, text="", width=26, anchor=tk.W)
+        self.m_l_lay.pack(side=tk.LEFT, padx=2)
+        self._sync_lay_lab()
         tk.Button(bar, text="Tone Curve", command=self.on_curve).pack(side=tk.LEFT, padx=8)
         self.m_l_curve = tk.Label(bar, text="curve %s" % self.m_curve, width=16)
         self.m_l_curve.pack(side=tk.LEFT, padx=4)
@@ -275,14 +271,20 @@ class RectNoiseView:
         self.m_l_z.pack(side=tk.LEFT, padx=2)
         tk.Button(bar, text="Save Tile", command=self.on_save).pack(side=tk.LEFT, padx=8)
         tk.Button(bar, text="Save Diam", command=self.on_save_diam).pack(side=tk.LEFT, padx=2)
-        tk.Button(bar, text="Save Cfg", command=self.on_save_cfg).pack(side=tk.LEFT, padx=8)
-        self.m_l_cfg = tk.Label(bar, text=self.m_cfg_name, width=12)
-        self.m_l_cfg.pack(side=tk.LEFT, padx=2)
         self.m_l_c = tk.Label(bar, text="C ok" if self.m_lib_ok else "C off", width=6)
         self.m_l_c.pack(side=tk.LEFT, padx=8)
         tk.Button(bar, text="Exit", command=self.m_root.destroy).pack(side=tk.RIGHT, padx=2)
         sbar = tk.Frame(self.m_root)
         sbar.pack(side=tk.TOP, fill=tk.X, padx=4, pady=(0, 2))
+        self.m_l_cfg = tk.Label(sbar, text=self.m_cfg_name, width=12)
+        self.m_l_cfg.pack(side=tk.RIGHT, padx=2)
+        self.m_mb_load = tk.Menubutton(sbar, text="Load Cfg", relief=tk.RAISED)
+        self.m_mn_load = tk.Menu(self.m_mb_load, tearoff=0, postcommand=self.on_load_menu)
+        self.m_mb_load["menu"] = self.m_mn_load
+        self.m_mb_load.pack(side=tk.RIGHT, padx=2)
+        tk.Button(sbar, text="Save Cfg", command=self.on_save_cfg).pack(side=tk.RIGHT, padx=2)
+        self.m_b_size = tk.Button(sbar, text=self._size_txt(), command=self.on_size)
+        self.m_b_size.pack(side=tk.RIGHT, padx=(2, 8))
         tk.Label(sbar, text="Scales").pack(side=tk.LEFT, padx=(2, 6))
         for i, s in enumerate(rn.SCALES):
             tag = rcfg._scale_tag(s)
@@ -374,12 +376,45 @@ class RectNoiseView:
                     var.set(True)
                     break
         self._sync_diam_lab()
+        self._sync_lay_lab()
         self._rebuild_diam()
 
-    def on_add_slide (self, _v=None):
-        self.m_l_add.config(text="%.2f" % float(self.m_add_var.get()))
+    def _sync_lay_lab (self):
+        parts = ["s%d %.2f" % (g, float(self.m_w_vars[g].get())) for g in self._selected_gsizes()]
+        parts.append("add %.2f" % float(self.m_add_var.get()))
+        self.m_l_lay.config(text="  ".join(parts))
 
-    def on_add_done (self, _ev=None):
+    def on_layers (self):
+        if self.m_lay_win is not None and self.m_lay_win.winfo_exists():
+            self.m_lay_win.lift()
+            return
+        win = tk.Toplevel(self.m_root)
+        win.title("Layers")
+        win.transient(self.m_root)
+        self.m_lay_win = win
+        for g, var in self.m_g_vars:
+            r = tk.Frame(win)
+            r.pack(side=tk.TOP, fill=tk.X, padx=8, pady=2)
+            tk.Checkbutton(r, text="s%d" % g, width=4, anchor=tk.W, variable=var,
+                           command=self.on_gsize_toggle).pack(side=tk.LEFT)
+            self._lay_sld(r, self.m_w_vars[g])
+        r = tk.Frame(win)
+        r.pack(side=tk.TOP, fill=tk.X, padx=8, pady=(6, 2))
+        tk.Label(r, text="Add", width=6, anchor=tk.W).pack(side=tk.LEFT)
+        self._lay_sld(r, self.m_add_var)
+        tk.Button(win, text="Close", command=win.destroy).pack(side=tk.TOP, anchor=tk.E, padx=8, pady=(4, 8))
+
+    def _lay_sld (self, fr, var):
+        s = tk.Scale(fr, from_=0.0, to=1.0, resolution=0.01, orient=tk.HORIZONTAL, length=220,
+                     variable=var, command=self.on_lay_slide)
+        s.pack(side=tk.LEFT, padx=4)
+        s.bind("<ButtonRelease-1>", self.on_lay_done)
+
+    def on_lay_slide (self, _v=None):
+        self._sync_lay_lab()
+
+    def on_lay_done (self, _ev=None):
+        self._sync_lay_lab()
         self._rebuild_diam()
 
     def _combined_height (self, arrs, wts):
@@ -396,7 +431,7 @@ class RectNoiseView:
                 lut=self.m_lut, weights=wts, dx=p["dx"], dy=p["dy"])
             heights.append(h)
             masks.append(m)
-            scales.append(float(g) / float(gmax))
+            scales.append(float(self.m_w_vars[g].get()))
         out_h, out_m = rn.max_combine_heights(
             heights, masks, scales, float(self.m_add_var.get()))
         return out_h, out_m, gmax
@@ -682,6 +717,7 @@ class RectNoiseView:
         d["weight_bar_pad"] = str(self.m_wbar.m_pad)
         for g, var in self.m_g_vars:
             d["grad_s%d" % g] = "1" if var.get() else "0"
+            d["layer_w_s%d" % g] = "%.10g" % float(self.m_w_vars[g].get())
         for i, s in enumerate(rn.SCALES):
             tag = rcfg._scale_tag(s)
             d["scale_mode_%s" % tag] = self._mode_at(i)
@@ -702,6 +738,62 @@ class RectNoiseView:
         self.m_l_cfg.config(text=self.m_cfg_name)
         self.m_root.title("Rect Perlin → Diamond + Mate × Curve  [%s]" % self.m_cfg_name)
         messagebox.showinfo("Save Cfg", "Wrote\n%s" % path, parent=self.m_root)
+
+    def _size_txt (self):
+        return "Size %d/%d" % (rn.PERIOD, rcfg._i(self.m_cfg, "mate_n", rn.PERIOD))
+
+    def on_size (self):
+        win = tk.Toplevel(self.m_root)
+        win.title("Size")
+        win.transient(self.m_root)
+        p_var = tk.IntVar(value=rn.PERIOD)
+        m_var = tk.IntVar(value=rcfg._i(self.m_cfg, "mate_n", rn.PERIOD))
+        row = tk.Frame(win)
+        row.pack(side=tk.TOP, padx=8, pady=(8, 4))
+        for g in (1, 2, 4):
+            tk.Button(row, text="s%d" % g, width=4,
+                      command=lambda n=4 * g: (p_var.set(n), m_var.set(n))).pack(side=tk.LEFT, padx=2)
+        for lab, var in (("Period", p_var), ("Mate N", m_var)):
+            r = tk.Frame(win)
+            r.pack(side=tk.TOP, fill=tk.X, padx=8, pady=2)
+            tk.Label(r, text=lab, width=8, anchor=tk.W).pack(side=tk.LEFT)
+            tk.Spinbox(r, from_=1, to=64, width=6, textvariable=var).pack(side=tk.LEFT)
+        bot = tk.Frame(win)
+        bot.pack(side=tk.TOP, fill=tk.X, padx=8, pady=(4, 8))
+        tk.Button(bot, text="Apply", command=lambda: self.on_size_set(win, p_var, m_var)).pack(side=tk.LEFT, padx=2)
+        tk.Button(bot, text="Cancel", command=win.destroy).pack(side=tk.RIGHT, padx=2)
+
+    def on_size_set (self, win, p_var, m_var):
+        try:
+            p, m = int(p_var.get()), int(m_var.get())
+        except (tk.TclError, ValueError):
+            p, m = 0, 0
+        if p < 1 or m < 1:
+            messagebox.showerror("Size", "Period and Mate N must be positive integers", parent=win)
+            return
+        rn.PERIOD = p
+        self.m_cfg["period"] = str(p)
+        self.m_cfg["mate_n"] = str(m)
+        self.m_b_size.config(text=self._size_txt())
+        win.destroy()
+        self._rebuild_diam()
+
+    def on_load_menu (self):
+        m = self.m_mn_load
+        m.delete(0, tk.END)
+        names = []
+        if os.path.isdir(rcfg.CFG_DIR):
+            ext = rcfg.CFG_EXT
+            names = sorted(f[:-len(ext)] for f in os.listdir(rcfg.CFG_DIR) if f.endswith(ext))
+        for n in names:
+            m.add_command(label=n, command=lambda n=n: self.on_load_cfg(n))
+
+    def on_load_cfg (self, name):
+        msg = "Load %s?\nUnsaved changes to %s are lost." % (name, self.m_cfg_name)
+        if not messagebox.askyesno("Load Cfg", msg, parent=self.m_root):
+            return
+        self.m_next = name
+        self.m_root.destroy()
 
     def _rebuild_tile (self):
         arr, n = self._blend_tile()
@@ -755,6 +847,9 @@ if __name__ == "__main__":
     name = rcfg.DEFAULT_NAME
     if len(sys.argv) > 1 and sys.argv[1].strip():
         name = sys.argv[1].strip()
-    RectNoiseView(name).run()
+    while name:
+        view = RectNoiseView(name)
+        view.run()
+        name = view.m_next
 
 #================================================================================================================================#

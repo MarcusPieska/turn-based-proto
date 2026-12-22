@@ -283,18 +283,19 @@ def px_ring (cx, cy, dx, dy, minx, miny, z):
     raw = ((cx, cy - dy), (cx + dx, cy), (cx, cy + dy), (cx - dx, cy), (cx, cy - dy))
     return [((x - minx) * z, (y - miny) * z) for x, y in raw]
 
-def paint (sheet, cw, ch, g, hills, board, z, cache, fall=None, fcache=None, recur=False, lips=True):
+def paint (sheet, cw, ch, g, hills, board, z, cache, fall=None, fcache=None, recur=False, lips=True, grid=True):
     n = N_SUPER * g
     minx, miny, bw, bh = bounds(n)
     dst = np.empty((bh * z, bw * z, 4), dtype=np.uint8)
     dst[:, :] = BG
-    im = Image.fromarray(dst, "RGBA")
-    pen = ImageDraw.Draw(im)
-    for r in range(n):
-        for c in range(n):
-            cx, cy = unit_xy(r, c)
-            pen.line(px_ring(cx, cy, DX, DY, minx, miny, z), fill=COL_UNIT, width=1)
-    dst = np.array(im)
+    if grid:
+        im = Image.fromarray(dst, "RGBA")
+        pen = ImageDraw.Draw(im)
+        for r in range(n):
+            for c in range(n):
+                cx, cy = unit_xy(r, c)
+                pen.line(px_ring(cx, cy, DX, DY, minx, miny, z), fill=COL_UNIT, width=1)
+        dst = np.array(im)
     order = [(r, c) for r in range(n) for c in range(n)]
     order.sort(key=lambda t: (t[0] + t[1], -t[1]))
     nspr = 0
@@ -330,15 +331,17 @@ def paint (sheet, cw, ch, g, hills, board, z, cache, fall=None, fcache=None, rec
         ox = int((cx - cw // 2 - minx) * z)
         oy = int((cy - ch // 2 - miny) * z)
         blit(dst, spr, ox, oy)
-    im = Image.fromarray(dst, "RGBA")
-    pen = ImageDraw.Draw(im)
-    sdx, sdy = DX * g, DY * g
-    for sr in range(N_SUPER):
-        for sc in range(N_SUPER):
-            cx, cy = super_xy(sr, sc, g)
-            col = COL_ON if hills[sr][sc] else COL_OFF
-            pen.line(px_ring(cx, cy, sdx, sdy, minx, miny, z), fill=col, width=2)
-    return np.array(im), minx, miny, nspr, nfall
+    if grid:
+        im = Image.fromarray(dst, "RGBA")
+        pen = ImageDraw.Draw(im)
+        sdx, sdy = DX * g, DY * g
+        for sr in range(N_SUPER):
+            for sc in range(N_SUPER):
+                cx, cy = super_xy(sr, sc, g)
+                col = COL_ON if hills[sr][sc] else COL_OFF
+                pen.line(px_ring(cx, cy, sdx, sdy, minx, miny, z), fill=col, width=2)
+        dst = np.array(im)
+    return dst, minx, miny, nspr, nfall
 
 def hit_super (wx, wy, g):
     dx, dy = DX * g, DY * g
@@ -375,6 +378,7 @@ class ContainerView:
         self.m_fcache = {}
         self.m_recur = tk.IntVar(value=0)
         self.m_lips = 1
+        self.m_grid = 1
         self.m_view = None
         self.m_photo = None
         self.m_minx = 0
@@ -400,6 +404,8 @@ class ContainerView:
         tk.Button(bar, text="Clear", command=self.on_clear).pack(side=tk.LEFT, padx=8)
         self.m_blips = tk.Button(bar, text="Lips on", width=10, command=self.on_lips)
         self.m_blips.pack(side=tk.LEFT, padx=2)
+        self.m_bgrid = tk.Button(bar, text="Grid on", width=10, command=self.on_grid)
+        self.m_bgrid.pack(side=tk.LEFT, padx=2)
         tk.Checkbutton(
             bar, text="s2 to s1", variable=self.m_recur, command=self.on_recur).pack(side=tk.LEFT, padx=4)
         self.m_l = tk.Label(bar, text="", anchor=tk.W)
@@ -438,6 +444,11 @@ class ContainerView:
     def on_lips (self):
         self.m_lips = 0 if self.m_lips else 1
         self.m_blips.config(text="Lips on" if self.m_lips else "Lips off")
+        self.redraw(False)
+
+    def on_grid (self):
+        self.m_grid = 0 if self.m_grid else 1
+        self.m_bgrid.config(text="Grid on" if self.m_grid else "Grid off")
         self.redraw(False)
 
     def on_recur (self):
@@ -526,7 +537,7 @@ class ContainerView:
         recur = g == 2 and bool(self.m_recur.get())
         img, minx, miny, nspr, nfall = paint(
             self.m_sheet, self.m_cw, self.m_ch, g, self.m_hills, self.m_board, self.m_z, self.m_cache,
-            self.m_fall, self.m_fcache, recur, bool(self.m_lips))
+            self.m_fall, self.m_fcache, recur, bool(self.m_lips), bool(self.m_grid))
         self.m_view = img
         self.m_minx = minx
         self.m_miny = miny
@@ -537,6 +548,8 @@ class ContainerView:
             text += "  s2>s1 %d" % nfall
         if not self.m_lips:
             text += "  lips off"
+        if not self.m_grid:
+            text += "  grid off"
         self.m_l.config(text=text)
         if recenter:
             self.m_panx = (CAN_W - img.shape[1]) // 2

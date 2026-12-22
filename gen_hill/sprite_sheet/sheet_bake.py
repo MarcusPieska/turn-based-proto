@@ -109,7 +109,7 @@ class SpriteSheetBaker:
             n_rows=MATE_N * MATE_N, n_cols=16, gap_x=SHEET_GAP_X,
             diam_w=self.m_fw, diam_h=self.m_fh, pix_pad=self.m_pp, super_n=self.m_super)
         self.m_out = out_dir if out_dir else os.path.join(
-            OUT_ROOT, "sprite_sheets", "%s-s%d" % (self.m_cfg_name, self.m_gsize))
+            OUT_ROOT, "sprite_sheets_hill", "%s-s%d" % (self.m_cfg_name, self.m_gsize))
         self.m_arrs = []
         self.m_wts = []
         self.m_lut = None

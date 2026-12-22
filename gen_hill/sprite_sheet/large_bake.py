@@ -68,7 +68,7 @@ class LargeSheetBaker (SpriteSheetBaker):
             n_rows=an * an, n_cols=16, gap_x=SHEET_GAP_X,
             diam_w=self.m_fw, diam_h=self.m_fh, pix_pad=self.m_pp, super_n=1, mate_n=self.m_mate_n)
         if out_dir is None:
-            self.m_out = os.path.join(OUT_ROOT, "sprite_sheets", "%s-s%d-large" % (self.m_cfg_name, self.m_gsize))
+            self.m_out = os.path.join(OUT_ROOT, "sprite_sheets_hill", "%s-s%d-large" % (self.m_cfg_name, self.m_gsize))
         self.m_grads_by = {}
         self.m_quads_by = {}
 
@@ -397,7 +397,7 @@ class LargeSheetBaker (SpriteSheetBaker):
 #================================================================================================================================#
 
     def _sheet_dir (self):
-        d = os.path.join(OUT_ROOT, "sprite_sheets", "_sheet_tmp")
+        d = os.path.join(OUT_ROOT, "sprite_sheets_hill", "_sheet_tmp")
         if self.m_sheet_ready:
             return d
         ensure_dir(d)
@@ -797,7 +797,7 @@ class LargeSheetBaker (SpriteSheetBaker):
             n_rows=un * un, n_cols=16, gap_x=SHEET_GAP_X,
             diam_w=uw, diam_h=uh, pix_pad=upp, super_n=step, mate_n=un)
         out_dir = os.path.join(
-            OUT_ROOT, "sprite_sheets", "%s-s%d" % (self.m_cfg_name, self.m_gsize))
+            OUT_ROOT, "sprite_sheets_hill", "%s-s%d" % (self.m_cfg_name, self.m_gsize))
         self.m_out = out_dir
         self.m_super = step
         self.m_layout = lay

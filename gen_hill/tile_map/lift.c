@@ -26,9 +26,24 @@ static double clip01 (double v)
 	return v;
 }
 
+static int FACE_H = 8;
+static int SNOW_H = 20;
+static const double BAND_BIT = 0.08;
+static int FACE_R = 154;
+static int FACE_G = 98;
+static int FACE_B = 56;
+static double FACE_M = 0.0;
+
 static int mag (const uint8_t *p)
 {
 	return p[0] == 255 && p[1] == 0 && p[2] == 255;
+}
+
+static int any_land (const uint8_t *cell, int n)
+{
+	int i;
+	for (i = 0; i < n; i++) if (!mag(cell + (size_t)i * 4)) return 1;
+	return 0;
 }
 
 static void put_mag (uint8_t *p)
@@ -449,59 +464,112 @@ int lf_head (int ch, double lift, int *oh, int *head)
 	return 0;
 }
 
-int lf_cell (
-	const uint8_t *cell, int cw, int ch, int r, int c,
+int lf_span (
+	const uint8_t *hill, const uint8_t *mtn, int n, double h_lift, double m_lift,
+	double *hill_peak, double *add_peak, double *max_peak)
+{
+	int i;
+	double hp, ap, mp;
+	if (!hill || !mtn || !hill_peak || !add_peak || !max_peak || n < 1) return -1;
+	hp = 0.0;
+	ap = 0.0;
+	mp = 0.0;
+	for (i = 0; i < n; i++) {
+		const uint8_t *h = hill + (size_t)i * 4;
+		const uint8_t *t = mtn + (size_t)i * 4;
+		double a = 0.0;
+		double b = 0.0;
+		double s, m;
+		if (!mag(h)) a = (double)h[0] / 255.0 * h_lift;
+		if (!mag(t)) b = (double)t[0] / 255.0 * m_lift;
+		s = a + b;
+		m = a > b ? a : b;
+		if (a > hp) hp = a;
+		if (s > ap) ap = s;
+		if (m > mp) mp = m;
+	}
+	*hill_peak = hp;
+	*add_peak = ap;
+	*max_peak = mp;
+	return 0;
+}
+
+int lf_scale (double h_lift, double m_lift, int mode, double *out)
+{
+	if (!out || h_lift < 0.0 || m_lift < 0.0 || (mode != 0 && mode != 1)) return -1;
+	*out = mode == 1 ? (h_lift > m_lift ? h_lift : m_lift) : h_lift + m_lift;
+	return 0;
+}
+
+int lf_bands (double hill_peak, double surf_peak)
+{
+	double bit, face, snow;
+	if (hill_peak < 0.0 || surf_peak < hill_peak) return -1;
+	bit = hill_peak * BAND_BIT;
+	if (bit < 1.0) bit = 1.0;
+	face = hill_peak + bit;
+	snow = surf_peak - bit;
+	if (snow <= face) snow = face + bit;
+	FACE_H = (int)ceil(face);
+	SNOW_H = (int)ceil(snow);
+	if (SNOW_H <= FACE_H) SNOW_H = FACE_H + 1;
+	return 0;
+}
+
+int lf_margin (double px)
+{
+	if (px < 0.0) return -1;
+	FACE_M = px;
+	return 0;
+}
+
+int lf_face (int r, int g, int b)
+{
+	if (r < 0 || r > 255 || g < 0 || g > 255 || b < 0 || b > 255) return -1;
+	FACE_R = r;
+	FACE_G = g;
+	FACE_B = b;
+	return 0;
+}
+
+int lf_tone (int *face_h, int *snow_h, int *r, int *g, int *b)
+{
+	if (!face_h || !snow_h || !r || !g || !b) return -1;
+	*face_h = FACE_H;
+	*snow_h = SNOW_H;
+	*r = FACE_R;
+	*g = FACE_G;
+	*b = FACE_B;
+	return 0;
+}
+
+static int any_on (const uint8_t *mask, int n)
+{
+	int i;
+	for (i = 0; i < n; i++) if (mask[i]) return 1;
+	return 0;
+}
+
+static int lift_draw (
+	const double *height, const uint8_t *mask, const uint8_t *tint, int cw, int ch, int r, int c,
 	const uint8_t *tex, int tw, int th,
 	double lift, double lx, double ly, double lz, double intensity, double ambient, int keep_steps,
 	uint8_t *shade, uint8_t *proj, uint8_t *border, int br, int bg, int bb,
 	int oh, int head, double *sec)
 {
-	size_t n;
-	double *height, *lit;
-	uint8_t *mask, *keep, *sh_foot, *tx_foot;
-	int y, x, hole;
+	size_t n = (size_t)ch * (size_t)cw;
+	double *lit = (double *)malloc(n * sizeof(double));
+	uint8_t *keep = (uint8_t *)malloc(n);
+	uint8_t *sh_foot = (uint8_t *)malloc(n * 4);
+	uint8_t *tx_foot = (uint8_t *)malloc(n * 4);
+	int y, x;
 	struct timespec t0, t1;
-	if (!cell || !tex || !shade || !proj || !border || !sec || cw < 1 || ch < 1 || tw < 1 || th < 1) return -1;
-	if (oh < ch || head < 0) return -1;
-	n = (size_t)ch * (size_t)cw;
-	hole = mag(cell + ((size_t)(ch / 2) * (size_t)cw + (size_t)(cw / 2)) * 4);
-	if (hole) {
-		fill_mag(shade, oh * cw);
-		fill_mag(proj, oh * cw);
-		fill_mag(border, oh * cw);
-		*sec = -1.0;
-		return 0;
-	}
-	height = (double *)malloc(n * sizeof(double));
-	lit = (double *)malloc(n * sizeof(double));
-	mask = (uint8_t *)malloc(n);
-	keep = (uint8_t *)malloc(n);
-	sh_foot = (uint8_t *)malloc(n * 4);
-	tx_foot = (uint8_t *)malloc(n * 4);
-	if (!height || !lit || !mask || !keep || !sh_foot || !tx_foot) {
-		free(height);
+	if (!lit || !keep || !sh_foot || !tx_foot) {
 		free(lit);
-		free(mask);
 		free(keep);
 		free(sh_foot);
 		free(tx_foot);
 		return -1;
-	}
-	for (y = 0; y < ch; y++) {
-		for (x = 0; x < cw; x++) {
-			size_t i4 = ((size_t)y * (size_t)cw + (size_t)x) * 4;
-			const uint8_t *p = cell + i4;
-			size_t k = (size_t)y * (size_t)cw + (size_t)x;
-			if (mag(p)) {
-				height[k] = 0.0;
-				mask[k] = 0;
-				put_mag(sh_foot + i4);
-				put_mag(tx_foot + i4);
-				continue;
-			}
-			height[k] = (double)p[0] / 255.0;
-			mask[k] = 255;
-		}
 	}
 	face_lit(height, mask, ch, cw, lift, lx, ly, lz, intensity, ambient, lit);
 	for (y = 0; y < ch; y++) {
@@ -519,7 +587,12 @@ int lf_cell (
 			sh_foot[i4 + 1] = (uint8_t)g;
 			sh_foot[i4 + 2] = (uint8_t)g;
 			sh_foot[i4 + 3] = 255;
-			sample_tex(tex, tw, th, r, c, x, y, rgb);
+			if (tint && tint[k]) {
+				rgb[0] = (double)FACE_R;
+				rgb[1] = (double)FACE_G;
+				rgb[2] = (double)FACE_B;
+			} else
+				sample_tex(tex, tw, th, r, c, x, y, rgb);
 			rgb[0] *= s;
 			rgb[1] *= s;
 			rgb[2] *= s;
@@ -544,13 +617,156 @@ int lf_cell (
 	clock_gettime(CLOCK_MONOTONIC, &t1);
 	*sec = (double)(t1.tv_sec - t0.tv_sec) + (double)(t1.tv_nsec - t0.tv_nsec) * 1e-9;
 	lift_border(shade, oh, cw, br, bg, bb, border);
-	free(height);
 	free(lit);
-	free(mask);
 	free(keep);
 	free(sh_foot);
 	free(tx_foot);
 	return 0;
+}
+
+static void fill_empty (uint8_t *shade, uint8_t *proj, uint8_t *border, int n, double *sec)
+{
+	fill_mag(shade, n);
+	fill_mag(proj, n);
+	fill_mag(border, n);
+	*sec = -1.0;
+}
+
+int lf_cell (
+	const uint8_t *cell, int cw, int ch, int r, int c,
+	const uint8_t *tex, int tw, int th,
+	double lift, double lx, double ly, double lz, double intensity, double ambient, int keep_steps,
+	uint8_t *shade, uint8_t *proj, uint8_t *border, int br, int bg, int bb,
+	int oh, int head, double *sec)
+{
+	size_t n;
+	double *height;
+	uint8_t *mask;
+	int y, x, rc;
+	if (!cell || !tex || !shade || !proj || !border || !sec || cw < 1 || ch < 1 || tw < 1 || th < 1) return -1;
+	if (oh < ch || head < 0) return -1;
+	n = (size_t)ch * (size_t)cw;
+	if (!any_land(cell, (int)n)) {
+		fill_empty(shade, proj, border, oh * cw, sec);
+		return 0;
+	}
+	height = (double *)malloc(n * sizeof(double));
+	mask = (uint8_t *)malloc(n);
+	if (!height || !mask) {
+		free(height);
+		free(mask);
+		return -1;
+	}
+	for (y = 0; y < ch; y++) {
+		for (x = 0; x < cw; x++) {
+			size_t k = (size_t)y * (size_t)cw + (size_t)x;
+			const uint8_t *p = cell + k * 4;
+			if (mag(p)) {
+				height[k] = 0.0;
+				mask[k] = 0;
+				continue;
+			}
+			height[k] = (double)p[0] / 255.0;
+			mask[k] = 255;
+		}
+	}
+	rc = lift_draw(
+		height, mask, NULL, cw, ch, r, c, tex, tw, th, lift, lx, ly, lz, intensity, ambient, keep_steps,
+		shade, proj, border, br, bg, bb, oh, head, sec);
+	free(height);
+	free(mask);
+	return rc;
+}
+
+static int pair_go (
+	const uint8_t *hill, const uint8_t *mtn, int cw, int ch, int r, int c,
+	const uint8_t *tex, int tw, int th, double h_lift, double m_lift, int mode, double lo, double hi,
+	double lx, double ly, double lz, double intensity, double ambient, int keep_steps,
+	uint8_t *shade, uint8_t *proj, uint8_t *border, int br, int bg, int bb,
+	int oh, int head, double *sec)
+{
+	size_t n;
+	double *height, scale;
+	uint8_t *mask, *tint;
+	int y, x, rc;
+	if (!hill || !mtn || !tex || !shade || !proj || !border || !sec) return -1;
+	if (cw < 1 || ch < 1 || tw < 1 || th < 1 || oh < ch || head < 0) return -1;
+	if (h_lift < 0.0 || m_lift < 0.0 || (mode != 0 && mode != 1)) return -1;
+	n = (size_t)ch * (size_t)cw;
+	scale = mode == 1 ? (h_lift > m_lift ? h_lift : m_lift) : h_lift + m_lift;
+	if (scale < 1e-12) scale = 1e-12;
+	height = (double *)malloc(n * sizeof(double));
+	mask = (uint8_t *)malloc(n);
+	tint = (uint8_t *)malloc(n);
+	if (!height || !mask || !tint) {
+		free(height);
+		free(mask);
+		free(tint);
+		return -1;
+	}
+	for (y = 0; y < ch; y++) {
+		for (x = 0; x < cw; x++) {
+			size_t k = (size_t)y * (size_t)cw + (size_t)x;
+			const uint8_t *h = hill + k * 4;
+			const uint8_t *t = mtn + k * 4;
+			int hm = mag(h);
+			int tm = mag(t);
+			double a = hm ? 0.0 : (double)h[0] / 255.0 * h_lift;
+			double b = tm ? 0.0 : (double)t[0] / 255.0 * m_lift;
+			double px = mode == 1 ? (a > b ? a : b) : a + b;
+			int drop = hm && tm;
+			if (!drop && lo >= 0.0 && (tm || px < lo || px >= hi)) drop = 1;
+			if (drop) {
+				height[k] = 0.0;
+				mask[k] = 0;
+				tint[k] = 0;
+				continue;
+			}
+			height[k] = px / scale;
+			mask[k] = 255;
+			tint[k] = (lo < 0.0 && b > (mode == 1 ? a : 0.0) + FACE_M) ? 255 : 0;
+		}
+	}
+	if (!any_on(mask, (int)n)) {
+		free(height);
+		free(mask);
+		free(tint);
+		fill_empty(shade, proj, border, oh * cw, sec);
+		return 0;
+	}
+	rc = lift_draw(
+		height, mask, tint, cw, ch, r, c, tex, tw, th, scale, lx, ly, lz, intensity, ambient,
+		keep_steps, shade, proj, border, br, bg, bb, oh, head, sec);
+	free(height);
+	free(mask);
+	free(tint);
+	return rc;
+}
+
+int lf_add (
+	const uint8_t *hill, const uint8_t *mtn, int cw, int ch, int r, int c,
+	const uint8_t *tex, int tw, int th, double h_lift, double m_lift, double lo, double hi,
+	double lx, double ly, double lz, double intensity, double ambient, int keep_steps,
+	uint8_t *shade, uint8_t *proj, uint8_t *border, int br, int bg, int bb,
+	int oh, int head, double *sec)
+{
+	return pair_go(
+		hill, mtn, cw, ch, r, c, tex, tw, th, h_lift, m_lift, 0, lo, hi,
+		lx, ly, lz, intensity, ambient, keep_steps,
+		shade, proj, border, br, bg, bb, oh, head, sec);
+}
+
+int lf_max (
+	const uint8_t *hill, const uint8_t *mtn, int cw, int ch, int r, int c,
+	const uint8_t *tex, int tw, int th, double h_lift, double m_lift, double lo, double hi,
+	double lx, double ly, double lz, double intensity, double ambient, int keep_steps,
+	uint8_t *shade, uint8_t *proj, uint8_t *border, int br, int bg, int bb,
+	int oh, int head, double *sec)
+{
+	return pair_go(
+		hill, mtn, cw, ch, r, c, tex, tw, th, h_lift, m_lift, 1, lo, hi,
+		lx, ly, lz, intensity, ambient, keep_steps,
+		shade, proj, border, br, bg, bb, oh, head, sec);
 }
 
 /*==============================================================================================================================*/

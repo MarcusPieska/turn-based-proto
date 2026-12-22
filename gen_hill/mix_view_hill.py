@@ -296,6 +296,29 @@ def load_mate (name, n, cols, proj=None):
         raise RuntimeError("%s image does not match the cfg" % name)
     return img, oh, foot, head
 
+def pre_sheet (name, sheet, oh, foot, head, add=False):
+    fn = "sheet_add.png" if add else "sheet.png"
+    src = np.array(Image.open(os.path.join(OUT_ROOT, "sprite_containers", name, fn)).convert("RGBA"))
+    rows, w = sheet.shape[0] // oh, sheet.shape[1]
+    if src.shape[0] != rows * foot or src.shape[1] != w:
+        raise RuntimeError("%s container does not match its lift sheet" % name)
+    out = np.empty((rows, oh, w, 4), dtype=np.uint8)
+    out[:, :] = (255, 0, 255, 255)
+    out[:, head:head + foot] = src.reshape(rows, foot, w, 4)
+    return out.reshape(rows * oh, w, 4)
+
+def pre_set (pack, fall, wide, fadd, wadd, slip, sadd):
+    pp = {}
+    for g in SIZES:
+        img, oh, foot, head, board = pack[g]
+        pp[g] = (pre_sheet("s%d" % g, img, oh, foot, head), oh, foot, head, board)
+    out = [pp]
+    for name, m, add in (("s2s1", fall, 0), ("s4s2", wide, 0), ("s2s1", fadd, 1), ("s4s2", wadd, 1),
+                         ("s4s1d", slip, 0), ("s4s1d", sadd, 1)):
+        img, oh, foot, head = m
+        out.append((pre_sheet(name, img, oh, foot, head, add), oh, foot, head))
+    return tuple(out)
+
 def bounds_of (cw, foot, head):
     minx = miny = maxx = maxy = None
     oh = foot + head
@@ -416,6 +439,8 @@ class MixView:
         self.m_skip = SKIP_ALL
         self.m_weld = WELD_MAX
         self.m_recur = tk.IntVar(value=0)
+        self.m_pre = 0
+        self.m_sets = None
         self.m_hills = [[0 for _ in range(N_UNIT)] for _ in range(N_UNIT)]
         self.m_pack = None
         self.m_fall = None
@@ -466,6 +491,8 @@ class MixView:
         tk.Checkbutton(
             bar, text="Recursive mating", variable=self.m_recur, command=self.on_recur).pack(
             side=tk.LEFT, padx=4)
+        self.m_bpre = tk.Button(bar, text="Lifted", width=10, command=self.on_pre)
+        self.m_bpre.pack(side=tk.LEFT, padx=2)
         self.m_l = tk.Label(bar, text="", anchor=tk.W)
         self.m_l.pack(side=tk.LEFT, padx=8)
         tk.Button(bar, text="Exit", command=self.m_root.destroy).pack(side=tk.RIGHT, padx=2)
@@ -530,6 +557,31 @@ class MixView:
     def on_recur (self):
         self.redraw(False)
 
+    def on_pre (self):
+        if self.m_sets is None:
+            return
+        self.m_pre = 0 if self.m_pre else 1
+        self.m_bpre.config(text="Pre-lift" if self.m_pre else "Lifted")
+        self._use()
+        self.redraw(False)
+
+    def _use (self):
+        pack, fall, wide, fadd, wadd, slip, sadd = self.m_sets[self.m_pre]
+        self.m_pack = pack
+        self.m_fall = fall
+        self.m_wide = wide
+        self.m_fadd = fadd
+        self.m_wadd = wadd
+        self.m_slip = slip
+        self.m_sadd = sadd
+        self.m_cache = {1: {}, 2: {}, 4: {}}
+        self.m_fcache = {}
+        self.m_wcache = {}
+        self.m_facache = {}
+        self.m_wacache = {}
+        self.m_scache = {}
+        self.m_sacache = {}
+
     def on_press (self, ev):
         self.m_drag = True
         self.m_moved = False
@@ -587,24 +639,13 @@ class MixView:
                 raise RuntimeError("s4s1d cell does not match s4")
             if fadd[1:] != fall[1:] or wadd[1:] != wide[1:] or sadd[1:] != slip[1:]:
                 raise RuntimeError("additive sheet does not match the max-pass sheet")
+            lifted = (pack, fall, wide, fadd, wadd, slip, sadd)
+            self.m_sets = (lifted, pre_set(*lifted))
         except Exception as ex:
             messagebox.showerror("Mixed sheets", str(ex), parent=self.m_root)
             self.m_l.config(text=str(ex))
             return
-        self.m_pack = pack
-        self.m_fall = fall
-        self.m_wide = wide
-        self.m_fadd = fadd
-        self.m_wadd = wadd
-        self.m_slip = slip
-        self.m_sadd = sadd
-        self.m_cache = {1: {}, 2: {}, 4: {}}
-        self.m_fcache = {}
-        self.m_wcache = {}
-        self.m_facache = {}
-        self.m_wacache = {}
-        self.m_scache = {}
-        self.m_sacache = {}
+        self._use()
         self.m_flats = {}
         fab = read_cfg(os.path.join(lift_dir(1), "sheet.cfg")).get("fabric", "")
         self.m_tex = np.asarray(Image.open(fab).convert("RGB")) if fab and os.path.isfile(fab) else None

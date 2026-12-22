@@ -25,7 +25,7 @@ BOARD_N = 8
 ZOOM_MIN = 1
 ZOOM_MAX = 6
 DRAG_MIN = 4
-SHEET_ROOT = os.path.join(OUT_ROOT, "sprite_sheets")
+SHEET_ROOT = os.path.join(OUT_ROOT, "sprite_sheets_hill")
 
 #================================================================================================================================#
 #=> - Sheet IO -

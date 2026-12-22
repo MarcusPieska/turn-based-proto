@@ -46,7 +46,7 @@ class MixedS2Baker (LargeSheetBaker):
         LargeSheetBaker.__init__(self, cfg_name=cfg_name, gsize=gsize, out_dir=out_dir)
         if out_dir is None:
             self.m_out = os.path.join(
-                OUT_ROOT, "sprite_sheets", "%s-s%d-mixed" % (self.m_cfg_name, self.m_gsize))
+                OUT_ROOT, "sprite_sheets_hill", "%s-s%d-mixed" % (self.m_cfg_name, self.m_gsize))
 
     def _ensure_s1_grads (self):
         if 1 in self.m_grads_by:
@@ -183,7 +183,7 @@ class MixedS2Baker (LargeSheetBaker):
             n_rows=MATE_N * MATE_N, n_cols=N_EXT_COLS, gap_x=SHEET_GAP_X,
             diam_w=uw, diam_h=uh, pix_pad=upp, super_n=step)
         self.m_out = os.path.join(
-            OUT_ROOT, "sprite_sheets", "%s-s%d-mixed" % (self.m_cfg_name, self.m_gsize))
+            OUT_ROOT, "sprite_sheets_hill", "%s-s%d-mixed" % (self.m_cfg_name, self.m_gsize))
         self.m_super = step
         self.m_layout = lay
         self.m_fw, self.m_fh = uw, uh
