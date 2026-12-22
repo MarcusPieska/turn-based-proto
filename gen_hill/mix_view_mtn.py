@@ -2,7 +2,6 @@
 #=> - Flat, hills, or mountains on hills. Left click cycles forward, right click back -
 #================================================================================================================================#
 
-import json
 import os
 import sys
 sys.dont_write_bytecode = True
@@ -12,11 +11,12 @@ from tkinter import ttk, simpledialog, messagebox
 import numpy as np
 from PIL import Image, ImageDraw, ImageTk
 
-from header import OUT_ROOT, SAVE_DIR, UNIT_W, UNIT_H, LIGHT_INTENSITY, DEF_LIGHT_DIR
+from header import OUT_ROOT, UNIT_W, UNIT_H, LIGHT_INTENSITY, DEF_LIGHT_DIR, SAVE_DIR
 import rect_noise as rn
 import rect_noise_cfg as rcfg
-from mtn_view import HILL_CFG, MTN_CFG, WHEEL_N, wheel_rgba, wheel_pick, wheel_xy
-from tile_map.lift import head, cell, tone, tune, bands, scale, pair, face, margin
+from mtn_view import HILL_CFG, MTN_CFG
+from tile_map.lift import head, cell, tone, tune, bands, scale, face
+from tile_map.detail import draw
 from lift_view import read_cfg, cell_origin
 from container_view import (
     BG, COL_UNIT, COL_ON, ZOOM_MIN, ZOOM_MAX, DRAG_MIN, CW, DX, DY, N_SUPER,
@@ -24,6 +24,13 @@ from container_view import (
 from mix_view_hill import (
     N_UNIT, CAN_W, CAN_H, SKIP_NAME, D_N,
     kind_of, slot, s2_fall, s4_fall, s4_s1d, hit_unit, bounds_of, flat_spr)
+from mtn_pop.opts import (
+    AMBIENT, FD, DBG, TX, TXA, save_name, names_in, fd_path, fd_put, fd_dump, fl_pts, dbg_axis, get_json, put_json,
+    tex_rgb, tex_face, tex_put)
+from mtn_pop.z_pop import ZPop
+from mtn_pop.fd_pop import FdPop
+from mtn_pop.dbg_pop import DbgPop
+from mtn_pop.tex_pop import TexPop
 import mtn_bake
 import s2s1_bake
 import s4s2_bake
@@ -33,7 +40,6 @@ import s4s1d_bake
 #=> - Sheets -
 #================================================================================================================================#
 
-AMBIENT = 0.22
 LIP_KEEP = 2
 BORD = (28, 22, 16)
 SIZES = (1, 2, 4)
@@ -44,17 +50,13 @@ N_ST = 3
 BRUSH = (1, 2, 4)
 COL_FLAT = (68, 72, 58)
 COL_HILL = (92, 138, 48)
+WHITE = np.full((2, 2, 3), 255, np.uint8)
 TILE_TXT = ("No grid", "Raw grid", "Geo grid")
 MIX_DIR = os.path.join(SAVE_DIR, "mix_mtn")
 MIX_EXT = ".mtnmix"
 
 def list_saves ():
-    os.makedirs(MIX_DIR, exist_ok=True)
-    names = []
-    for fn in sorted(os.listdir(MIX_DIR)):
-        if fn.endswith(MIX_EXT):
-            names.append(fn[:-len(MIX_EXT)])
-    return names
+    return names_in(MIX_DIR, MIX_EXT)
 
 def mtn_dir (name):
     return os.path.join(OUT_ROOT, "sprite_sheets_mtn", name)
@@ -72,39 +74,6 @@ def lift_of (g):
     inten = rcfg._f(d, "light_intensity", LIGHT_INTENSITY)
     fab = str(d.get("fabric", "")).strip()
     return z * float(g) * ref * mult, light, inten, fab
-
-def gray_rgba (n):
-    yy, xx = np.mgrid[0:n, 0:n]
-    cx = (n - 1) * 0.5
-    rad = np.sqrt((xx - cx) ** 2 + (yy - cx) ** 2) / max(cx, 1.0)
-    v = 0.16 + 0.68 * np.clip(rad, 0.0, 1.0)
-    g = np.rint(np.clip(v, 0.0, 1.0) * 255.0).astype(np.uint8)
-    rgba = np.zeros((n, n, 4), np.uint8)
-    on = rad <= 1.0
-    rgba[on, 0] = g[on]
-    rgba[on, 1] = g[on]
-    rgba[on, 2] = g[on]
-    rgba[on, 3] = 255
-    return rgba
-
-def gray_pick (x, y, n):
-    cx = (n - 1) * 0.5
-    dx, dy = float(x) - cx, float(y) - cx
-    rad = (dx * dx + dy * dy) ** 0.5 / max(cx, 1.0)
-    if rad > 1.0:
-        rad = 1.0
-    c = int(round((0.16 + 0.68 * rad) * 255.0))
-    return (c, c, c)
-
-def gray_xy (rgb, n):
-    v = max(int(rgb[0]), int(rgb[1]), int(rgb[2])) / 255.0
-    rad = (v - 0.16) / 0.68
-    if rad < 0.0:
-        rad = 0.0
-    if rad > 1.0:
-        rad = 1.0
-    cx = (n - 1) * 0.5
-    return cx + rad * cx, cx
 
 def solid (rgb):
     tex = np.zeros((2, 2, 3), np.uint8)
@@ -244,27 +213,37 @@ def load_sheet (name, n, cols, root=None, leaf="sheet.png"):
         raise RuntimeError("%s image does not match the cfg" % name)
     return img, ch, g
 
+#================================================================================================================================#
+#=> - Lift -
+#================================================================================================================================#
+
+def dt_opt (fx, light):
+    ax, ay = dbg_axis(light)
+    rgb = tone()[2]
+    return dict(
+        FD, fx=1 if fx else 0, dbg=DBG["dir"], gain=DBG["gain"], ax=ax, ay=ay, keep=LIP_KEEP,
+        fr=rgb[0], fg=rgb[1], fb=rgb[2], b0=TX["b0"], b1=TX["b1"], s0=TX["s0"], s1=TX["s1"])
+
 def lift_cell (tile, r, c, tex, lift_px, light, inten):
     ch, cw = tile.shape[0], tile.shape[1]
     oh, hd = head(ch, lift_px)
-    shade = np.empty((oh, cw, 4), np.uint8)
-    proj = np.empty((oh, cw, 4), np.uint8)
-    bord = np.empty((oh, cw, 4), np.uint8)
-    cell(tile, r, c, tex, lift_px, light, inten, AMBIENT, LIP_KEEP, shade, proj, bord, BORD, hd)
+    if FD["eng"] and FD["hill"]:
+        proj = draw(tile, None, r, c, tex, None, lift_px, lift_px, 0.0, 0, 0.0, 0.0, light, inten, dt_opt(1, light),
+            fl_pts(), oh, hd)
+    else:
+        shade = np.empty((oh, cw, 4), np.uint8)
+        proj = np.empty((oh, cw, 4), np.uint8)
+        bord = np.empty((oh, cw, 4), np.uint8)
+        cell(tile, r, c, tex, lift_px, light, inten, FD["amb"], LIP_KEEP, shade, proj, bord, BORD, hd)
     mag = (proj[:, :, 0] == 255) & (proj[:, :, 1] == 0) & (proj[:, :, 2] == 255)
     proj[mag, 3] = 0
     return proj
 
-def lift_pair (hill, mtn, r, c, tex, h_lift, m_lift, mode, lo, hi, light, inten):
-    ch, cw = hill.shape[0], hill.shape[1]
-    use = scale(h_lift, m_lift, mode)
-    oh, hd = head(ch, use)
-    shade = np.empty((oh, cw, 4), np.uint8)
-    proj = np.empty((oh, cw, 4), np.uint8)
-    bord = np.empty((oh, cw, 4), np.uint8)
-    pair(
-        hill, mtn, r, c, tex, h_lift, m_lift, mode, lo, hi, light, inten,
-        AMBIENT, LIP_KEEP, shade, proj, bord, BORD, hd)
+def lift_pair (hill, mtn, r, c, tex, snow, h_lift, m_lift, mode, light, inten):
+    use = max(scale(h_lift, m_lift, mode), 1e-12)
+    oh, hd = head(hill.shape[0], use)
+    proj = draw(hill, mtn, r, c, tex, TXA["face"], snow, use, h_lift, m_lift, mode, -1.0, 0.0, light, inten,
+        dt_opt(FD["eng"] and FD["mtn"], light), fl_pts(), oh, hd)
     mag = (proj[:, :, 0] == 255) & (proj[:, :, 1] == 0) & (proj[:, :, 2] == 255)
     proj[mag, 3] = 0
     return proj
@@ -280,11 +259,7 @@ def spr_at (sheet, ch, cw, row, col, r, c, z, cache, tex, lift_px, light, inten,
     if stack:
         hy, hx = hrow * ch, hcol * cw
         ht = np.ascontiguousarray(hill[hy:hy + ch, hx:hx + cw])
-        spr = lift_pair(ht, base, r, c, tex, h_lift, lift_px, mode, -1.0, 0.0, light, inten)
-        if snow is not None:
-            snow_spr = lift_pair(
-                ht, base, r, c, snow, h_lift, lift_px, mode, snow_h, 1.0e9, light, inten)
-            blit(spr, snow_spr, 0, 0)
+        spr = lift_pair(ht, base, r, c, tex, snow, h_lift, lift_px, mode, light, inten)
     else:
         spr = lift_cell(base, r, c, tex, lift_px, light, inten)
     if z != 1:
@@ -303,10 +278,8 @@ def split_at (spr, sheet, ch, cw, row, col, r, c, z, cache, lift_px, light, inte
     hy, hx = hrow * ch, hcol * cw
     ht = np.ascontiguousarray(hill[hy:hy + ch, hx:hx + cw])
     dark = np.zeros((4, 4, 3), np.uint8)
-    top = lift_pair(ht, base, r, c, dark, h_lift, lift_px, mode, -1.0, 0.0, light, inten)
+    top = lift_pair(ht, base, r, c, dark, None if snow is None else WHITE, h_lift, lift_px, mode, light, inten)
     on = (top[:, :, 3] > 0) & (top[:, :, :3].max(2) > 0)
-    if snow is not None:
-        on |= lift_pair(ht, base, r, c, dark, h_lift, lift_px, mode, snow_h, 1.0e9, light, inten)[:, :, 3] > 0
     if z != 1:
         on = on.repeat(z, 0).repeat(z, 1)
     low = spr.copy()
@@ -510,12 +483,8 @@ class MtnMix:
         self.m_tiles = 1
         self.m_brush = 1
         self.m_show = 0
-        self.m_base = "brown"
-        self.m_face = (154, 98, 56)
-        self.m_face_win = None
-        self.m_zwin = None
-        self.m_mwin = None
-        self.m_margin = 0.0
+        self.m_fdname = ""
+        self.m_fab = ""
         self.m_zh = {}
         self.m_zm = {}
         self.m_hs = {}
@@ -549,6 +518,7 @@ class MtnMix:
         self.m_y0 = 0
         self.m_px = 0
         self.m_py = 0
+        self.m_pops = {"z": ZPop(self), "fd": FdPop(self), "dbg": DbgPop(self), "tex": TexPop(self)}
         self._build()
         self.reload()
 
@@ -557,6 +527,7 @@ class MtnMix:
         top.pack(side=tk.TOP, fill=tk.X, padx=4, pady=(4, 1))
         bot = tk.Frame(self.m_root)
         bot.pack(side=tk.TOP, fill=tk.X, padx=4, pady=(1, 4))
+        pop = self.m_pops
         tk.Button(top, text="Zoom -", width=8, command=self.on_zoom_out).pack(side=tk.LEFT, padx=2)
         tk.Button(top, text="Zoom +", width=8, command=self.on_zoom_in).pack(side=tk.LEFT, padx=2)
         self.m_lz = tk.Label(top, text="x1", width=4)
@@ -573,15 +544,15 @@ class MtnMix:
         tk.Button(top, text="Fill", command=self.on_fill).pack(side=tk.LEFT, padx=2)
         self.m_bskip = tk.Button(top, text=SKIP_NAME[self.m_skip], width=12, command=self.on_skip)
         self.m_bskip.pack(side=tk.LEFT, padx=2)
+        tk.Button(top, text="Face details", width=12, command=pop["fd"].open).pack(side=tk.LEFT, padx=(8, 2))
+        tk.Button(top, text="Texture", width=8, command=pop["tex"].open).pack(side=tk.LEFT, padx=2)
+        tk.Button(top, text="Debug", width=8, command=pop["dbg"].open).pack(side=tk.LEFT, padx=2)
         tk.Checkbutton(
             bot, text="Recursive mating", variable=self.m_recur, command=self.on_recur).pack(
             side=tk.LEFT, padx=4)
         self.m_badd = tk.Checkbutton(bot, text="Add", variable=self.m_add, command=self.on_add)
         self.m_badd.pack(side=tk.LEFT, padx=4)
-        self.m_bface = tk.Button(bot, text="Face", width=6, command=self.on_face)
-        self.m_bface.pack(side=tk.LEFT, padx=4)
-        tk.Button(bot, text="Z", width=4, command=self.on_z).pack(side=tk.LEFT, padx=2)
-        tk.Button(bot, text="Margin", width=8, command=self.on_margin).pack(side=tk.LEFT, padx=2)
+        tk.Button(bot, text="Z", width=4, command=pop["z"].open).pack(side=tk.LEFT, padx=2)
         self.m_l = tk.Label(bot, text="", anchor=tk.W)
         self.m_l.pack(side=tk.LEFT, padx=8)
         tk.Button(bot, text="Exit", command=self.m_root.destroy).pack(side=tk.RIGHT, padx=2)
@@ -665,204 +636,22 @@ class MtnMix:
             return
         hill, add, mx = self.m_peaks
         bands(hill, add if self.m_add.get() else mx)
-        face, snow, _fh, _sh = self.m_tone
-        fh, sh, _rgb = tone()
-        self.m_tone = (face, snow, fh, sh)
+        self._retone()
+        self.drop()
+
+    def clear (self):
         self.m_cache = {1: {}, 2: {}, 4: {}}
         self.m_fcache = {}
         self.m_wcache = {}
         self.m_scache = {}
+
+    def drop (self):
+        self.clear()
         self.redraw(False)
 
-    def _face_swatch (self):
-        hx = "#%02x%02x%02x" % self.m_face
-        fg = "#111111" if sum(self.m_face) > 420 else "#f2f2f2"
-        self.m_bface.config(bg=hx, activebackground=hx, fg=fg)
-
-    def _face_mark (self):
-        x, y = self._face_xy(self.m_face)
-        self.m_face_can.coords(self.m_face_dot, x - 6, y - 6, x + 6, y + 6)
-
-    def _face_pick (self, x, y):
-        if self.m_base == "gray":
-            return gray_pick(x, y, WHEEL_N)
-        return wheel_pick(x, y, WHEEL_N)
-
-    def _face_xy (self, rgb):
-        if self.m_base == "gray":
-            return gray_xy(rgb, WHEEL_N)
-        return wheel_xy(rgb, WHEEL_N)
-
-    def _wheel_image (self):
-        rgba = gray_rgba(WHEEL_N) if self.m_base == "gray" else wheel_rgba(WHEEL_N)
-        self.m_face_photo = ImageTk.PhotoImage(Image.fromarray(rgba, "RGBA"))
-        if getattr(self, "m_face_img", None) is not None:
-            self.m_face_can.itemconfig(self.m_face_img, image=self.m_face_photo)
-
-    def _apply_face (self):
-        face(*self.m_face)
-        self.m_cache = {1: {}, 2: {}, 4: {}}
-        self.m_fcache = {}
-        self.m_wcache = {}
-        self.m_scache = {}
+    def tex_set (self):
+        self._tx_build()
         self.redraw(False)
-
-    def on_face (self):
-        if self.m_face_win is not None:
-            try:
-                if self.m_face_win.winfo_exists():
-                    self.m_face_win.lift()
-                    return
-            except Exception:
-                pass
-        win = tk.Toplevel(self.m_root)
-        win.title("Face")
-        win.resizable(False, False)
-        self.m_face_win = win
-        self.m_bbase = tk.Button(
-            win, text="Brown" if self.m_base == "brown" else "Gray", width=8, command=self.on_base)
-        self.m_bbase.pack(side=tk.TOP, pady=4)
-        self.m_face_img = None
-        self._wheel_image()
-        can = tk.Canvas(win, width=WHEEL_N, height=WHEEL_N, highlightthickness=0, bg="#202020")
-        can.pack()
-        self.m_face_can = can
-        self.m_face_img = can.create_image(0, 0, image=self.m_face_photo, anchor=tk.NW)
-        self.m_face_dot = can.create_oval(0, 0, 0, 0, outline="white", width=2)
-        self._face_mark()
-        can.bind("<Button-1>", self.on_face_at)
-        can.bind("<B1-Motion>", self.on_face_at)
-        can.bind("<ButtonRelease-1>", self.on_face_done)
-        win.protocol("WM_DELETE_WINDOW", self.on_face_close)
-
-    def on_face_at (self, ev):
-        self.m_face = self._face_pick(ev.x, ev.y)
-        self._face_mark()
-        self._face_swatch()
-
-    def on_base (self):
-        self.m_base = "gray" if self.m_base == "brown" else "brown"
-        self.m_bbase.config(text="Brown" if self.m_base == "brown" else "Gray")
-        x, y = self._face_xy(self.m_face)
-        self.m_face = self._face_pick(x, y)
-        self._wheel_image()
-        self._face_mark()
-        self._face_swatch()
-        self._apply_face()
-
-    def on_face_done (self, _ev):
-        self._apply_face()
-
-    def on_face_close (self):
-        if self.m_face_win is not None:
-            self.m_face_win.destroy()
-        self.m_face_win = None
-        self.m_face_img = None
-        self._apply_face()
-
-    def on_margin (self):
-        if self.m_mwin is not None:
-            try:
-                if self.m_mwin.winfo_exists():
-                    self.m_mwin.lift()
-                    return
-            except Exception:
-                pass
-        win = tk.Toplevel(self.m_root)
-        win.title("Margin")
-        win.geometry("800x120")
-        win.resizable(False, False)
-        self.m_mwin = win
-        val = float(self.m_margin)
-        var = tk.DoubleVar(value=val)
-        lab = tk.Label(win, text="%.1f px" % val, width=8, anchor=tk.W)
-        tk.Label(win, text="Margin", width=10, anchor=tk.W).grid(row=0, column=0, padx=(12, 4), pady=12)
-        tk.Scale(
-            win, from_=0.0, to=40.0, resolution=0.1, orient=tk.HORIZONTAL, length=620,
-            showvalue=0, variable=var,
-            command=lambda _v, lab=lab, var=var: lab.config(text="%.1f px" % float(var.get()))).grid(
-            row=0, column=1, padx=4, pady=8)
-        lab.grid(row=0, column=2, padx=(4, 12))
-        self.m_mv = var
-        tk.Button(win, text="Apply", width=8, command=self.on_margin_apply).grid(
-            row=1, column=0, columnspan=3, pady=6)
-        win.protocol("WM_DELETE_WINDOW", self.on_margin_close)
-
-    def on_margin_close (self):
-        if self.m_mwin is not None:
-            self.m_mwin.destroy()
-        self.m_mwin = None
-
-    def on_margin_apply (self):
-        val = float(self.m_mv.get())
-        if val < 0.0:
-            val = 0.0
-        self.m_margin = val
-        margin(val)
-        self.m_cache = {1: {}, 2: {}, 4: {}}
-        self.m_fcache = {}
-        self.m_wcache = {}
-        self.m_scache = {}
-        self.redraw(False)
-
-    def on_z (self):
-        if self.m_zwin is not None:
-            try:
-                if self.m_zwin.winfo_exists():
-                    self.m_zwin.lift()
-                    return
-            except Exception:
-                pass
-        win = tk.Toplevel(self.m_root)
-        win.title("Z scale")
-        win.geometry("800x300")
-        win.resizable(False, False)
-        self.m_zwin = win
-        self.m_ze = {}
-        row = 0
-        for kind, store, key in (("Hill", self.m_zh, "h"), ("Mtn", self.m_zm, "m")):
-            for g in SIZES:
-                tk.Label(win, text="%s s%d" % (kind, g), width=10, anchor=tk.W).grid(
-                    row=row, column=0, padx=(12, 4), pady=4, sticky=tk.W)
-                val = float(store[g])
-                if val < 0.0:
-                    val = 0.0
-                if val > 0.50:
-                    val = 0.50
-                var = tk.DoubleVar(value=val)
-                lab = tk.Label(win, text="%.3f" % val, width=6, anchor=tk.W)
-                sc = tk.Scale(
-                    win, from_=0.0, to=0.50, resolution=0.001, orient=tk.HORIZONTAL, length=640,
-                    showvalue=0, variable=var,
-                    command=lambda _v, lab=lab, var=var: lab.config(text="%.3f" % float(var.get())))
-                sc.grid(row=row, column=1, padx=4, pady=2, sticky=tk.EW)
-                lab.grid(row=row, column=2, padx=(4, 12), pady=4, sticky=tk.W)
-                self.m_ze[(key, g)] = var
-                row += 1
-        tk.Button(win, text="Apply", width=8, command=self.on_z_apply).grid(
-            row=row, column=0, columnspan=3, pady=8)
-        win.protocol("WM_DELETE_WINDOW", self.on_z_close)
-
-    def on_z_close (self):
-        if self.m_zwin is not None:
-            self.m_zwin.destroy()
-        self.m_zwin = None
-
-    def on_z_apply (self):
-        try:
-            got = {}
-            for key, var in self.m_ze.items():
-                val = float(var.get())
-                if val < 0.0:
-                    raise ValueError
-                got[key] = val
-        except ValueError:
-            messagebox.showerror("Z scale", "Each value has to be a number, zero or more.", parent=self.m_zwin)
-            return
-        for g in SIZES:
-            self.m_zh[g] = got[("h", g)]
-            self.m_zm[g] = got[("m", g)]
-        self._push_z()
 
     def _ratio (self, small, big, hill):
         zs = self.m_zh if hill else self.m_zm
@@ -895,6 +684,22 @@ class MtnMix:
         self._sheet("s4s2", hill_s4s2(h4, h2, h24))
         self._sheet("s4s1d", hill_s4s1d(h4, h2, h1, h24, h14))
 
+    def _tune (self):
+        sh = self.m_sheets
+        self.m_peaks = peaks = tune((
+            (sh["s1"][0], sh["s1"][1], self.m_pack[1][0], self.m_pack[1][2]),
+            (sh["s2"][0], sh["s2"][1], self.m_pack[2][0], self.m_pack[2][2]),
+            (sh["s4"][0], sh["s4"][1], self.m_pack[4][0], self.m_pack[4][2]),
+            (sh["s2s1"][0], sh["s2s1"][1], self.m_fall[0], self.m_fall[2]),
+            (sh["s4s2"][0], sh["s4s2"][1], self.m_wide[0], self.m_wide[2]),
+            (sh["s4s1d"][0], sh["s4s1d"][1], self.m_slip[0], self.m_slip[2])))
+        if not self.m_add.get():
+            bands(peaks[0], peaks[2])
+
+    def _retone (self):
+        fh, sh, _rgb = tone()
+        self.m_tone = self.m_tone[:2] + (fh, sh)
+
     def _lifted (self, gear, lift_px):
         img, ch, _old, light, inten, foot, _hd = gear[:7]
         _oh, hd = head(ch, lift_px)
@@ -908,9 +713,6 @@ class MtnMix:
             "tiles": self.m_st,
             "zh": {str(g): self.m_zh[g] for g in SIZES},
             "zm": {str(g): self.m_zm[g] for g in SIZES},
-            "margin": self.m_margin,
-            "face": list(self.m_face),
-            "base": self.m_base,
             "add": int(self.m_add.get()),
             "recur": int(self.m_recur.get()),
             "zoom": self.m_z,
@@ -920,6 +722,9 @@ class MtnMix:
             "view": self.m_show,
             "panx": self.m_panx,
             "pany": self.m_pany,
+            "tex": dict(TX),
+            "fd_cfg": self.m_fdname,
+            "fd": fd_dump(),
         }
 
     def _fill_saves (self):
@@ -928,44 +733,30 @@ class MtnMix:
         if self.m_save_v.get() not in names:
             self.m_save_v.set("")
 
-    def _save_name (self, raw):
-        name = (raw or "").strip()
-        if name.endswith(MIX_EXT):
-            name = name[:-len(MIX_EXT)]
-        name = name.replace("/", "").replace("\\", "").strip()
-        if name in ("", ".", ".."):
-            return ""
-        return name
-
     def on_save (self):
-        name = simpledialog.askstring(
-            "Save", "Name:", initialvalue=self.m_save_v.get(), parent=self.m_root)
-        name = self._save_name(name)
+        name = save_name(simpledialog.askstring(
+            "Save", "Name:", initialvalue=self.m_save_v.get(), parent=self.m_root), MIX_EXT)
         if not name:
             return
-        path = os.path.join(MIX_DIR, name + MIX_EXT)
         try:
-            os.makedirs(MIX_DIR, exist_ok=True)
-            with open(path, "w") as f:
-                json.dump(self._state(), f, indent=1)
+            put_json(os.path.join(MIX_DIR, name + MIX_EXT), self._state())
             self.m_save_v.set(name)
             self._fill_saves()
         except Exception as ex:
             messagebox.showerror("Save", str(ex), parent=self.m_root)
 
     def on_load (self, _ev=None):
-        name = self._save_name(self.m_save_v.get())
+        name = save_name(self.m_save_v.get(), MIX_EXT)
         if not name:
             return
-        path = os.path.join(MIX_DIR, name + MIX_EXT)
         try:
-            with open(path) as f:
-                d = json.load(f)
-            self._apply_state(d)
+            self._apply_state(get_json(os.path.join(MIX_DIR, name + MIX_EXT)))
         except Exception as ex:
             messagebox.showerror("Load", str(ex), parent=self.m_root)
 
     def _apply_state (self, d):
+        for p in self.m_pops.values():
+            p.close()
         tiles = d.get("tiles")
         if tiles is not None:
             if len(tiles) != N_UNIT or any(len(row) != N_UNIT for row in tiles):
@@ -976,28 +767,22 @@ class MtnMix:
                 self.m_zh[g] = float(d["zh"][str(g)])
             if "zm" in d and str(g) in d["zm"]:
                 self.m_zm[g] = float(d["zm"][str(g)])
-        if "margin" in d:
-            self.m_margin = float(d["margin"])
-            if self.m_margin < 0.0:
-                self.m_margin = 0.0
-            margin(self.m_margin)
-        if "face" in d and len(d["face"]) == 3:
-            self.m_face = tuple(int(c) for c in d["face"])
-            face(*self.m_face)
-            self._face_swatch()
-        if d.get("base") in ("brown", "gray"):
-            self.m_base = d["base"]
+        self.m_fdname = d.get("fd_cfg", "")
+        if self.m_fdname and os.path.isfile(fd_path(self.m_fdname)):
+            fd_put(get_json(fd_path(self.m_fdname)))
+        else:
+            fd_put(d.get("fd", {}))
+        tex_put(d.get("tex", {}))
+        if "margin" in d and "b0" not in d.get("tex", {}):
+            TX["b0"] = TX["b1"] = max(float(d["margin"]), 0.0)
+        self._tx_build()
         if "add" in d:
             self.m_add.set(1 if int(d["add"]) else 0)
             self.m_badd.config(text="Add" if self.m_add.get() else "Max")
         if "recur" in d:
             self.m_recur.set(1 if int(d["recur"]) else 0)
         if "zoom" in d:
-            self.m_z = int(d["zoom"])
-            if self.m_z < ZOOM_MIN:
-                self.m_z = ZOOM_MIN
-            if self.m_z > ZOOM_MAX:
-                self.m_z = ZOOM_MAX
+            self.m_z = min(max(int(d["zoom"]), ZOOM_MIN), ZOOM_MAX)
         if "tiles_on" in d:
             self.m_tiles = int(d["tiles_on"]) % len(TILE_TXT)
             self.m_btiles.config(text=TILE_TXT[self.m_tiles])
@@ -1014,18 +799,10 @@ class MtnMix:
             self.m_panx = int(d["panx"])
         if "pany" in d:
             self.m_pany = int(d["pany"])
-        if self.m_face_win is not None:
-            try:
-                if self.m_face_win.winfo_exists():
-                    self.m_bbase.config(text="Brown" if self.m_base == "brown" else "Gray")
-                    self._wheel_image()
-                    self._face_mark()
-            except Exception:
-                pass
         self.tile_label()
-        self._push_z(False)
+        self.push_z(False)
 
-    def _push_z (self, recenter=True):
+    def push_z (self, recenter=True):
         if self.m_pack is None or self.m_sheets is None:
             return
         for g in SIZES:
@@ -1037,23 +814,9 @@ class MtnMix:
             img, _hl = self.m_sheets[name]
             self.m_sheets[name] = (img, self.m_zh[g] * self.m_hs[g])
         self._weld()
-        peaks = tune((
-            (self.m_sheets["s1"][0], self.m_sheets["s1"][1], self.m_pack[1][0], self.m_pack[1][2]),
-            (self.m_sheets["s2"][0], self.m_sheets["s2"][1], self.m_pack[2][0], self.m_pack[2][2]),
-            (self.m_sheets["s4"][0], self.m_sheets["s4"][1], self.m_pack[4][0], self.m_pack[4][2]),
-            (self.m_sheets["s2s1"][0], self.m_sheets["s2s1"][1], self.m_fall[0], self.m_fall[2]),
-            (self.m_sheets["s4s2"][0], self.m_sheets["s4s2"][1], self.m_wide[0], self.m_wide[2]),
-            (self.m_sheets["s4s1d"][0], self.m_sheets["s4s1d"][1], self.m_slip[0], self.m_slip[2])))
-        if not self.m_add.get():
-            bands(peaks[0], peaks[2])
-        self.m_peaks = peaks
-        fh, sh, _rgb = tone()
-        tex, snow, _a, _b = self.m_tone
-        self.m_tone = (tex, snow, fh, sh)
-        self.m_cache = {1: {}, 2: {}, 4: {}}
-        self.m_fcache = {}
-        self.m_wcache = {}
-        self.m_scache = {}
+        self._tune()
+        self._retone()
+        self.clear()
         self.redraw(recenter)
 
     def on_press (self, ev):
@@ -1137,27 +900,23 @@ class MtnMix:
         self.m_slip = slip
         self.m_sheets = sheets
         self._weld()
-        peaks = tune((
-            (self.m_sheets["s1"][0], self.m_sheets["s1"][1], self.m_pack[1][0], self.m_pack[1][2]),
-            (self.m_sheets["s2"][0], self.m_sheets["s2"][1], self.m_pack[2][0], self.m_pack[2][2]),
-            (self.m_sheets["s4"][0], self.m_sheets["s4"][1], self.m_pack[4][0], self.m_pack[4][2]),
-            (self.m_sheets["s2s1"][0], self.m_sheets["s2s1"][1], self.m_fall[0], self.m_fall[2]),
-            (self.m_sheets["s4s2"][0], self.m_sheets["s4s2"][1], self.m_wide[0], self.m_wide[2]),
-            (self.m_sheets["s4s1d"][0], self.m_sheets["s4s1d"][1], self.m_slip[0], self.m_slip[2])))
-        if not self.m_add.get():
-            bands(peaks[0], peaks[2])
-        self.m_peaks = peaks
+        self._tune()
         face_h, snow_h, rgb = tone()
-        self.m_face = rgb
-        self._face_swatch()
         self.m_tone = (solid(rgb), solid((255, 255, 255)), face_h, snow_h)
-        self.m_cache = {1: {}, 2: {}, 4: {}}
-        self.m_fcache = {}
-        self.m_wcache = {}
-        self.m_scache = {}
-        self.m_flats = {}
-        self.m_tex = np.asarray(Image.open(fab).convert("RGB")) if fab and os.path.isfile(fab) else None
+        self.m_fab = fab
+        self._tx_build()
         self.redraw(True)
+
+    def _tx_build (self):
+        land = tex_rgb(TX["land"])
+        self.m_tex = land if land is not None else tex_rgb(self.m_fab)
+        face(*TX["fcol"])
+        if self.m_tone is not None:
+            snow = tex_rgb(TX["snow"])
+            self.m_tone = (solid(TX["fcol"]), snow if snow is not None else solid((255, 255, 255))) + self.m_tone[2:]
+        tex_face()
+        self.clear()
+        self.m_flats = {}
 
     def redraw (self, recenter):
         if self.m_pack is None or self.m_fall is None or self.m_wide is None or self.m_slip is None:
