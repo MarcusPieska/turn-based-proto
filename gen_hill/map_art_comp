@@ -1,0 +1,14 @@
+#!/bin/bash
+set -e
+
+cd "$(dirname "$0")"
+
+GE=../game_engine_dev
+INC="-I$GE -I$GE/art_noise -I$GE/map_loader -I$GE/adv_map_gen"
+CXXFLAGS="-std=c++17 -O2 -Wall -Wextra"
+
+g++ $CXXFLAGS $INC $(sdl2-config --cflags) -o map_art_tester map_art.cpp map_art_view.cpp $GE/art_noise/art_noise.cpp \
+    $GE/map_loader/map_loader.cpp $GE/map_loader/map_terrain_data.cpp $GE/map_loader/map_terrain_validate.cpp \
+    $(sdl2-config --libs) -lSDL2_image
+
+echo "built ./map_art_tester"

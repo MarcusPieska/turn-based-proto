@@ -23,9 +23,10 @@ public:
     static const int N_HDR = 8;                                                     // magic plus two u16
 
     bool load (const std::string &path);
+    void set (int w, int h, const uint8_t *rgb);
     bool fit (int w, int h);
     void lift ();
-    bool ok () const { return m_w > 0; }
+    bool ok () const { return m_w > 0; } 
     int w () const { return m_w; }
     int h () const { return m_h; }
     const uint8_t *px () const { return m_px.data(); }
@@ -96,7 +97,9 @@ struct ArtPair {
 // the summed gradient blended toward the baked face shade, then z-lifted per column (front wins, gaps lerped);
 // (x, y) is the top-left of the foot area in the frame. fuse() does the same once per slot pair into m_pc, a span
 // cache, and then draws the cached span; drop() empties it. ck() switches the feet to the checker sheets, each cell
-// unpacked to a full grid that the lift reads. Not thread safe while the cache fills or a checker cell unpacks.
+// unpacked to a full grid that the lift reads. lands() adds a land texture variant re-tiled to the baked land size,
+// and land(k) picks the one later draws use (0 is the baked land); the fused cache holds no texels, so it is shared.
+// Not thread safe while the cache fills, a checker cell unpacks, or the land pick changes.
 
 class ArtSet {
 public:
@@ -106,7 +109,6 @@ public:
     static const int A_ROWS = 640;                                                  // column buffer rows
     static const uint32_t A_HOLE = 0xffffffffu;                                     // foot entry of a hole
     static const int A_NG = 64;                                                     // grad codes
-
     bool load (const std::string &dir);
     void blend (int b0, int b1, int s0, int s1);
     int find (const std::string &name) const;
@@ -128,6 +130,8 @@ public:
     void drop () const { m_pc.clear(); }
     size_t pairs () const { return m_pc.size(); }
     size_t pair_bytes () const;
+    int lands (int w, int h, const uint8_t *rgb);
+    void land (int k) const { m_lk = k > 0 && k <= (int)m_lv.size() ? k : 0; }
 
 private:
     std::vector<std::string> m_names;                                               // sheet names, bake order
@@ -137,6 +141,8 @@ private:
     bool m_ck = false;                                                              // feet from m_fc
     mutable std::vector<uint32_t> m_ug[N_LAY];                                      // checker cells unpacked, per layer
     ArtTex m_land;                                                                  // land, sets the wrap size
+    std::vector<ArtTex> m_lv;                                                       // land variants, land size
+    mutable int m_lk = 0;                                                           // land in use, 0 m_land, k m_lv[k - 1]
     ArtTex m_face;                                                                  // face, empty means m_fcol
     ArtTex m_snow;                                                                  // snow
     uint8_t m_fcol[3] = {0, 0, 0};                                                  // flat face colour

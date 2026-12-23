@@ -18,7 +18,6 @@ static const unsigned G_HM = 0xfff;
 static const int G_GX = 12, G_GY = 18, G_FL = 24, G_W = 29;
 static const float G_GMAX = 40.0f;
 static const int G_GK = 31;
-
 struct Col {
     const uint8_t *e;
     int y0, y1, sd;
@@ -36,6 +35,10 @@ static inline uint32_t rd32 (const uint8_t *p) {
     uint32_t v;
     memcpy(&v, p, 4);
     return v;
+}
+
+static inline int d255 (int v) {
+    return (v + 1 + (v >> 8)) >> 8;
 }
 
 static inline uint32_t mix4 (const uint32_t *q, bool face) {
@@ -136,6 +139,12 @@ bool ArtTex::load (const std::string &path) {
     m_w = w;
     m_h = h;
     return true;
+}
+
+void ArtTex::set (int w, int h, const uint8_t *rgb) {
+    m_w = w > 0 && h > 0 && rgb ? w : 0;
+    m_h = m_w ? h : 0;
+    m_px.assign(rgb, rgb + (size_t)m_w * (size_t)m_h * 3);
 }
 
 bool ArtTex::fit (int w, int h) {
@@ -241,7 +250,7 @@ bool ArtSet::load (const std::string &dir) {
 }
 
 void ArtSet::ink (uint8_t *o, size_t i, unsigned bl, int s) const {
-    const uint8_t *lt = m_land.px();
+    const uint8_t *lt = m_lk ? m_lv[m_lk - 1].px() : m_land.px();
     int R = lt[i], G = lt[i + 1], B = lt[i + 2];
     if (bl) {
         const int wf = m_lf[bl];
@@ -259,9 +268,9 @@ void ArtSet::ink (uint8_t *o, size_t i, unsigned bl, int s) const {
             B += ((q[2] - B) * ws) >> 8;
         }
     }
-    o[0] = (uint8_t)((R * s + 127) / 255);
-    o[1] = (uint8_t)((G * s + 127) / 255);
-    o[2] = (uint8_t)((B * s + 127) / 255);
+    o[0] = (uint8_t)d255(R * s + 127);
+    o[1] = (uint8_t)d255(G * s + 127);
+    o[2] = (uint8_t)d255(B * s + 127);
     o[3] = 255;
 }
 
@@ -304,13 +313,16 @@ const uint32_t *ArtSet::unck (const uint8_t *b, int lay) const {
         const uint8_t *p = ent + (size_t)rd16(st + x * 2) * G_ENT;
         for (int y = a + ((x + a) & 1); y < e; y += 2, p += G_ENT) g[y * cw + x] = rd32(p);
     }
-    auto on = [&](int x, int y) { return x >= 0 && x < cw && y >= y0s[x] && y < y0s[x] + ls[x] && g[y * cw + x] != A_HOLE; };
     for (int x = 0; x < cw; x++) {
         const int a = y0s[x], e = a + ls[x], y1 = a + ((x + a) & 1);
         const uint8_t *p = ent + ((size_t)rd16(st + x * 2) + (size_t)std::max(0, (e - y1 + 1) >> 1)) * G_ENT;
+        const bool in = x > 0 && x < cw - 1;
+        const int ia = in ? std::max({a + 1, (int)y0s[x - 1], (int)y0s[x + 1]}) : ch;
+        const int ib = in ? std::min({e - 1, y0s[x - 1] + ls[x - 1], y0s[x + 1] + ls[x + 1]}) : 0;
         for (int y = a + ((x + a + 1) & 1); y < e; y += 2) {
-            if (on(x, y - 1) && on(x, y + 1) && on(x - 1, y) && on(x + 1, y)) {
-                const uint32_t q[4] = {g[(y - 1) * cw + x], g[(y + 1) * cw + x], g[y * cw + x - 1], g[y * cw + x + 1]};
+            const uint32_t *c = g + y * cw + x;
+            if (y >= ia && y < ib && c[-cw] != A_HOLE && c[cw] != A_HOLE && c[-1] != A_HOLE && c[1] != A_HOLE) {
+                const uint32_t q[4] = {c[-cw], c[cw], c[-1], c[1]};
                 g[y * cw + x] = mix4(q, lay == 0);
             } else {
                 g[y * cw + x] = rd32(p);
@@ -367,13 +379,13 @@ bool ArtSet::lift (const uint8_t *mb, const uint8_t *hb, const uint32_t *mg, con
     const int cw = (int)rd16(mb), ch = (int)rd16(mb + 2);
     if (ch + A_HOFF >= A_ROWS || ch > 255 || (hb && ((int)rd16(hb) != cw || (int)rd16(hb + 2) != ch))) return false;
     const float ys = (float)cw / (float)ch, l2 = m_lt[2] > 1e-6f ? m_lt[2] : 1e-6f;
-    float zb[A_ROWS], tt[A_ROWS];
+    int zb[A_ROWS], tt[A_ROWS];
     uint8_t ra[A_ROWS], rb[A_ROWS];
     int sy[256], s8[256], b8[256];
     uint32_t mp[256], hp[256];
     auto gq = [&](uint32_t p, int k) { return p == A_HOLE ? 0.0f : m_gt[(p >> k) & (A_NG - 1)]; };
     auto hq = [](uint32_t p) { return p == A_HOLE ? 0 : (int)(p & G_HM); };
-    for (int k = 0; k < A_ROWS; k++) zb[k] = -1.0f;
+    for (int k = 0; k < A_ROWS; k++) zb[k] = -1;
     for (int x = std::max(xa, 0); x < std::min(xb, cw); x++) {
         Col mc, hc;
         col_of(mb, mg, x, mc);
@@ -398,10 +410,10 @@ bool ArtSet::lift (const uint8_t *mb, const uint8_t *hb, const uint32_t *mg, con
             if (ly < 0) continue;
             lo = std::min(lo, ly);
             hi = std::max(hi, ly);
-            if ((float)y >= zb[ly]) {
-                zb[ly] = (float)y;
+            if (y * 256 >= zb[ly]) {
+                zb[ly] = y * 256;
                 ra[ly] = rb[ly] = (uint8_t)y;
-                tt[ly] = 0.0f;
+                tt[ly] = 0;
             }
         }
         for (int y = ya + 1; y < yb; y++) {
@@ -412,10 +424,10 @@ bool ArtSet::lift (const uint8_t *mb, const uint8_t *hb, const uint32_t *mg, con
                 std::swap(a, b);
             }
             if (ly1 - ly0 < 2) continue;
-            const float inv = 1.0f / (float)(ly1 - ly0);
+            const int inv = (65536 + (ly1 - ly0) / 2) / (ly1 - ly0);
             for (int ly = ly0 + 1; ly < ly1; ly++) {
-                const float t = (float)(ly - ly0) * inv;
-                const float f = (float)a + (float)(b - a) * t;
+                const int t = ((ly - ly0) * inv + 128) >> 8;
+                const int f = a * 256 + (b - a) * t;
                 if (f < zb[ly]) continue;
                 zb[ly] = f;
                 ra[ly] = (uint8_t)a;
@@ -424,8 +436,8 @@ bool ArtSet::lift (const uint8_t *mb, const uint8_t *hb, const uint32_t *mg, con
             }
         }
         for (int ly = lo; ly <= hi; ly++) {
-            if (zb[ly] < 0.0f) continue;
-            zb[ly] = -1.0f;
+            if (zb[ly] < 0) continue;
+            zb[ly] = -1;
             int s = 0, bl = 0, row = ra[ly];
             for (int k = 0; k < 2; k++) {
                 const int y = k ? rb[ly] : ra[ly];
@@ -448,12 +460,12 @@ bool ArtSet::lift (const uint8_t *mb, const uint8_t *hb, const uint32_t *mg, con
                     b8[y] = d < 0.0f ? 0 : (d > 253.5f ? 255 : 1 + (int)(d + 0.5f));
                 }
             }
-            const float t = tt[ly];
-            if (t > 0.0f) {
+            const int t = tt[ly];
+            if (t > 0) {
                 const int a = ra[ly], b = rb[ly];
-                s = (int)(s8[a] + (s8[b] - s8[a]) * t + 0.5f);
-                bl = (int)(b8[a] + (b8[b] - b8[a]) * t + 0.5f);
-                row = (int)(a + (b - a) * t + 0.5f);
+                s = s8[a] + (((s8[b] - s8[a]) * t + 128) >> 8);
+                bl = b8[a] + (((b8[b] - b8[a]) * t + 128) >> 8);
+                row = a + (((b - a) * t + 128) >> 8);
             } else {
                 s = s8[row];
                 bl = b8[row];
@@ -521,7 +533,6 @@ const ArtPair *ArtSet::pair (int ms, int mrow, int mcol, int hs, int hrow, int h
     if (!lift(mb, hb, mg, hg, 0, cw, out)) return nullptr;
     ArtPair &p = m_pc[key];
     if (px.empty() || px.size() > 65535) return &p;
-    std::stable_sort(px.begin(), px.end(), [](const Px &a, const Px &b) { return a.ly != b.ly ? a.ly < b.ly : a.x < b.x; });
     const int oh = hi - lo + 1;
     p.m_hd = A_HOFF - lo;
     p.m_blob.assign(8 + (size_t)(oh + 1) * 2 + px.size() * 4, 0);
@@ -535,21 +546,19 @@ const ArtPair *ArtSet::pair (int ms, int mrow, int mcol, int hs, int hrow, int h
     w16(b + 4, (unsigned)(px.size() & 0xffff));
     w16(b + 6, (unsigned)(px.size() >> 16));
     uint8_t *off = b + 8, *ent = off + (oh + 1) * 2;
-    size_t e = 0;
-    for (int y = 0; y < oh; y++) {
-        w16(off + y * 2, (unsigned)e);
-        int prev = -1;
-        while (e < px.size() && px[e].ly == lo + y) {
-            uint8_t *q = ent + e * 4;
-            q[0] = (uint8_t)(px[e].x - prev);
-            q[1] = px[e].dz;
-            q[2] = px[e].s;
-            q[3] = px[e].bl;
-            prev = px[e].x;
-            e++;
-        }
+    std::vector<int> at (oh + 1, 0), prev (oh, -1);
+    for (const Px &v : px) at[v.ly - lo + 1]++;
+    for (int y = 0; y < oh; y++) at[y + 1] += at[y];
+    for (int y = 0; y <= oh; y++) w16(off + y * 2, (unsigned)at[y]);
+    for (const Px &v : px) {
+        const int y = v.ly - lo;
+        uint8_t *q = ent + (size_t)at[y]++ * 4;
+        q[0] = (uint8_t)(v.x - prev[y]);
+        q[1] = v.dz;
+        q[2] = v.s;
+        q[3] = v.bl;
+        prev[y] = v.x;
     }
-    w16(off + oh * 2, (unsigned)e);
     return &p;
 }
 
@@ -562,6 +571,16 @@ int ArtSet::fuse (int ms, int mrow, int mcol, int hs, int hrow, int hcol, uint8_
     if (x >= 0 && y0 >= 0 && x + cw <= fw && y0 + oh <= fh) return run<false>(b, p->m_hd, fr, fw, fh, x, y0, r, c);
     if (x >= fw || y0 >= fh || x + cw <= 0 || y0 + oh <= 0) return 0;
     return run<true>(b, p->m_hd, fr, fw, fh, x, y0, r, c);
+}
+
+int ArtSet::lands (int w, int h, const uint8_t *rgb) {
+    if (!m_land.ok()) return -1;
+    ArtTex t;
+    t.set(w, h, rgb);
+    if (!t.ok()) return -1;
+    t.fit(m_land.w(), m_land.h());
+    m_lv.push_back(std::move(t));
+    return (int)m_lv.size();
 }
 
 size_t ArtSet::pair_bytes () const {
