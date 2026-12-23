@@ -50,6 +50,15 @@ def load ():
         u8, u8, ci, ci, ci, ci, u8, ci, ci, u8, ci, ci, u8, ci, ci,
         cd, cd, cd, ci, cd, cd, dp, cd, dp, dp, ci, u8, ci, ci]
     lib.dt_draw.restype = ci
+    u16 = ctypes.POINTER(ctypes.c_uint16)
+    lib.dt_span_bound.argtypes = [ci, ci]
+    lib.dt_span_bound.restype = ci
+    lib.dt_span.argtypes = [u8, u8, ci, ci, cd, cd, cd, ci, dp, cd, dp, dp, ci, ci, ci, u8, ci]
+    lib.dt_span.restype = ci
+    lib.dt_span_draw.argtypes = [u8, u8, u8, ci, ci, u8, ci, ci, u8, u8, ci, ci, u16, u16, ci, ci, ci, dp]
+    lib.dt_span_draw.restype = ci
+    lib.dt_foot.argtypes = [u8, u8, ci, ci, cd, cd, cd, ci, dp, cd, dp, dp, ci, dp]
+    lib.dt_foot.restype = ci
     _LIB = lib
     return lib
 
@@ -81,6 +90,80 @@ def draw (hill, mtn, r, c, tex, ftex, stex, lift, h_lift, m_lift, mode, lo, hi, 
         out.ctypes.data_as(u8), int(oh), int(hd))
     if rc != 0:
         raise RuntimeError("dt_draw %d" % rc)
+    return out
+
+#================================================================================================================================#
+#=> - Span -
+#================================================================================================================================#
+
+def _ptr (a, t):
+    return None if a is None else a.ctypes.data_as(ctypes.POINTER(t))
+
+def span (hill, mtn, lift, h_lift, m_lift, mode, light, inten, opt, pts, oh, hd):
+    lib = load()
+    h = np.ascontiguousarray(hill, dtype=np.uint8)
+    m = None if mtn is None else np.ascontiguousarray(mtn, dtype=np.uint8)
+    o = np.array([float(opt.get(k, 0.0)) for k in OPT], np.float64)
+    p = None if not pts else np.ascontiguousarray(np.array(pts, np.float64).reshape(-1))
+    lt = np.array([float(v) for v in light[:3]], np.float64)
+    cap = lib.dt_span_bound(int(oh), h.shape[1])
+    blob = np.empty(cap, np.uint8)
+    u8, dd = ctypes.c_uint8, ctypes.c_double
+    nb = lib.dt_span(
+        _ptr(h, u8), _ptr(m, u8), h.shape[1], h.shape[0], float(lift), float(h_lift), float(m_lift), int(mode),
+        _ptr(lt, dd), float(inten), _ptr(o, dd), _ptr(p, dd), 0 if p is None else len(p) // 2, int(oh), int(hd),
+        _ptr(blob, u8), cap)
+    if nb < 0:
+        raise RuntimeError("dt_span %d" % nb)
+    return blob[:nb].copy()
+
+def ramp (d, lo, hi):
+    return np.clip((d - lo) / float(hi - lo), 0.0, 1.0) if hi > lo else (d > lo).astype(np.float64)
+
+def luts (b0, b1, s0, s1):
+    d = np.arange(256, dtype=np.float64) - 1.0
+    out = []
+    for lo, hi in ((b0, b1), (s0, s1)):
+        w = np.rint(ramp(d, float(lo), float(hi)) * 256.0).astype(np.uint16)
+        w[0] = 0
+        out.append(w)
+    return out
+
+def span_draw (blob, dst, tex, ftex, fcol, stex, lf, ls, r, c, hd):
+    lib = load()
+    u8, u16 = ctypes.c_uint8, ctypes.c_uint16
+    t, ft, st = _rgb(tex), _rgb(ftex), _rgb(stex)
+    fc = np.array(fcol[:3], np.uint8)
+    sec = ctypes.c_double()
+    rc = lib.dt_span_draw(
+        _ptr(blob, u8), _ptr(dst, u8), _ptr(t, u8), t.shape[1], t.shape[0],
+        _ptr(ft, u8), 0 if ft is None else ft.shape[1], 0 if ft is None else ft.shape[0], _ptr(fc, u8),
+        _ptr(st, u8), 0 if st is None else st.shape[1], 0 if st is None else st.shape[0],
+        _ptr(lf, u16), _ptr(ls, u16), int(r), int(c), int(hd), ctypes.byref(sec))
+    if rc != 0:
+        raise RuntimeError("dt_span_draw %d" % rc)
+    return float(sec.value)
+
+#================================================================================================================================#
+#=> - Foot: per foot pixel height px, keep, grad x, grad y, face shade, face weight, lit -
+#================================================================================================================================#
+
+F_N = 7
+
+def foot (hill, mtn, lift, h_lift, m_lift, mode, light, inten, opt, pts):
+    lib = load()
+    h = np.ascontiguousarray(hill, dtype=np.uint8)
+    m = None if mtn is None else np.ascontiguousarray(mtn, dtype=np.uint8)
+    o = np.array([float(opt.get(k, 0.0)) for k in OPT], np.float64)
+    p = None if not pts else np.ascontiguousarray(np.array(pts, np.float64).reshape(-1))
+    lt = np.array([float(v) for v in light[:3]], np.float64)
+    out = np.zeros((F_N, h.shape[0], h.shape[1]), np.float64)
+    u8, dd = ctypes.c_uint8, ctypes.c_double
+    rc = lib.dt_foot(
+        _ptr(h, u8), _ptr(m, u8), h.shape[1], h.shape[0], float(lift), float(h_lift), float(m_lift), int(mode),
+        _ptr(lt, dd), float(inten), _ptr(o, dd), _ptr(p, dd), 0 if p is None else len(p) // 2, _ptr(out, dd))
+    if rc != 0:
+        raise RuntimeError("dt_foot %d" % rc)
     return out
 
 #================================================================================================================================#

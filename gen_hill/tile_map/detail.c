@@ -7,6 +7,7 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #define UW 100
 #define UH 50
@@ -237,7 +238,7 @@ static int in_keep (int x, int y, int steps)
 }
 
 static void paint (const double *height, const uint8_t *keep, int th, int tw, const uint8_t *foot, int pad, int oh,
-	double lift, uint8_t *out)
+	double lift, uint8_t *out, uint8_t *dz)
 {
 	size_t cn = (size_t)oh * (size_t)tw, tn = (size_t)th * (size_t)tw, k;
 	double *zbuf = (double *)malloc(cn * sizeof(double));
@@ -290,6 +291,7 @@ static void paint (const double *height, const uint8_t *keep, int th, int tw, co
 		zbuf[di] = top_z[j];
 		memcpy(out + di * 4, foot + j * 4, 3);
 		out[di * 4 + 3] = 255;
+		if (dz) dz[di] = (uint8_t)(pad + (int)(j / (size_t)tw) - sy > 255 ? 255 : pad + (int)(j / (size_t)tw) - sy);
 	}
 	for (x = 0; x < tw; x++) {
 		int prev = -1;
@@ -329,6 +331,10 @@ static void paint (const double *height, const uint8_t *keep, int th, int tw, co
 						out[di * 4 + (size_t)ch] = (uint8_t)(v < 0 ? 0 : (v > 255 ? 255 : v));
 					}
 					out[di * 4 + 3] = 255;
+					if (dz) {
+						int dl = (int)((double)a + ((double)bb - (double)a) * t + 0.5) + pad - y;
+						dz[di] = (uint8_t)(dl < 0 ? 0 : (dl > 255 ? 255 : dl));
+					}
 				}
 			}
 			prev = yf;
@@ -346,18 +352,20 @@ done:
 /*=> - Export -                                                                                                                 */
 /*==============================================================================================================================*/
 
-int dt_draw (
+static int run (
 	const uint8_t *hill, const uint8_t *mtn, int cw, int ch, int r, int c,
 	const uint8_t *tex, int tw, int th, const uint8_t *ftex, int fw, int fh, const uint8_t *stex, int sw, int sh,
 	double lift, double h_lift, double m_lift, int mode, double lo, double hi, const double *light, double inten,
-	const double *opt, const double *pts, int npts, uint8_t *proj, int oh, int head)
+	const double *opt, const double *pts, int npts, uint8_t *proj, int oh, int head, uint8_t *dz, double *fo)
 {
 	size_t n, k;
-	double *height, *f, *g, *lit, *hx, *hy, *fl, *fx, *fy, *w, *tmp, *tint, *snw;
+	double *height, *f, *g, *lit, *hx, *hy, *fl, *fx, *fy, *w, *tmp, *tint, *snw, *dd;
 	uint8_t *mask, *keep, *foot;
 	double lt[3], ln;
 	int y, x, use_fx, rc = -1;
-	if (!hill || !tex || !opt || !proj || cw < 1 || ch < 1 || tw < 1 || th < 1 || oh < 1 || head < 0) return -1;
+	if (!hill || !opt || cw < 1 || ch < 1) return -1;
+	if (!fo && (!proj || oh < 1 || head < 0)) return -1;
+	if (!dz && !fo && (!tex || tw < 1 || th < 1)) return -1;
 	n = (size_t)ch * (size_t)cw;
 	height = (double *)calloc(n, sizeof(double));
 	f = (double *)malloc(n * sizeof(double));
@@ -373,12 +381,14 @@ int dt_draw (
 	mask = (uint8_t *)calloc(n, 1);
 	tint = (double *)calloc(n, sizeof(double));
 	snw = (double *)calloc(n, sizeof(double));
+	dd = (double *)malloc(n * sizeof(double));
 	keep = (uint8_t *)calloc(n, 1);
 	foot = (uint8_t *)calloc(n * 4, 1);
-	if (!height || !f || !g || !lit || !hx || !hy || !fl || !fx || !fy || !w || !tmp || !mask || !tint || !snw || !keep || !foot)
-		goto done;
+	if (!height || !f || !g || !lit || !hx || !hy || !fl || !fx || !fy || !w || !tmp) goto done;
+	if (!mask || !tint || !snw || !dd || !keep || !foot) goto done;
 	for (k = 0; k < n; k++) {
 		const uint8_t *hp = hill + k * 4;
+		dd[k] = -1.0;
 		if (!mtn) {
 			mask[k] = !mag(hp);
 			height[k] = mask[k] ? (double)hp[0] / 255.0 : 0.0;
@@ -393,6 +403,7 @@ int dt_draw (
 			height[k] = mask[k] ? px / lift : 0.0;
 			double d = b - (mode == 1 ? a : 0.0);
 			if (lo < 0.0 && mask[k] && b > 0.0) {
+				dd[k] = d < 0.0 ? 0.0 : d;
 				tint[k] = ramp(d, opt[O_B0], opt[O_B1]);
 				if (stex) snw[k] = ramp(d, opt[O_S0], opt[O_S1]);
 			}
@@ -420,6 +431,10 @@ int dt_draw (
 	}
 	fill_edge(height, mask, ch, cw, 2, f);
 	shade(f, mask, ch, cw, lift, lt, inten, opt[O_AMB], 0, NULL, 0, 0.0, 0.0, lit, hx, hy);
+	for (k = 0; k < n && fo; k++) {
+		fo[4 * n + k] = lit[k];
+		fo[5 * n + k] = 0.0;
+	}
 	if (use_fx) {
 		for (y = 0; y < ch; y++) {
 			for (x = 0; x < cw; x++) {
@@ -446,17 +461,43 @@ int dt_draw (
 			soften(fx, mask, ch, cw, opt[O_SMOOTH], (int)opt[O_RAD], tmp);
 			soften(fy, mask, ch, cw, opt[O_SMOOTH], (int)opt[O_RAD], tmp);
 		}
+		for (k = 0; k < n && fo; k++) {
+			fo[4 * n + k] = fl[k];
+			fo[5 * n + k] = w[k];
+		}
 		for (k = 0; k < n; k++) {
 			lit[k] += w[k] * (fl[k] - lit[k]);
 			hx[k] += w[k] * (fx[k] - hx[k]);
 			hy[k] += w[k] * (fy[k] - hy[k]);
 		}
 	}
+	if (fo) {
+		for (y = 0; y < ch; y++) {
+			for (x = 0; x < cw; x++) {
+				size_t i = (size_t)y * (size_t)cw + (size_t)x;
+				fo[i] = mask[i] ? height[i] * lift : 0.0;
+				fo[n + i] = mask[i] && in_keep(x, y, (int)opt[O_KEEP]) ? 1.0 : 0.0;
+				fo[2 * n + i] = x > 0 && x < cw - 1 ? (f[i + 1] - f[i - 1]) * 0.5 * lift : 0.0;
+				fo[3 * n + i] = y > 0 && y < ch - 1 ? (f[i + (size_t)cw] - f[i - (size_t)cw]) * 0.5 * lift : 0.0;
+				fo[6 * n + i] = lit[i];
+			}
+		}
+		rc = 0;
+		goto done;
+	}
 	for (y = 0; y < ch; y++) {
 		for (x = 0; x < cw; x++) {
 			size_t i = (size_t)y * (size_t)cw + (size_t)x;
 			double rgb[3], s = lit[i];
 			int q;
+			keep[i] = mask[i] && in_keep(x, y, (int)opt[O_KEEP]);
+			if (dz) {
+				foot[i * 4] = (uint8_t)(clip01(s) * 255.0 + 0.5);
+				foot[i * 4 + 1] = dd[i] < 0.0 ? 0 : (uint8_t)(dd[i] > 253.5 ? 255 : 1 + (int)(dd[i] + 0.5));
+				foot[i * 4 + 2] = 0;
+				foot[i * 4 + 3] = 255;
+				continue;
+			}
 			sample(tex, tw, th, r, c, x, y, rgb);
 			if (tint[i] > 0.0) {
 				double fc[3];
@@ -488,10 +529,10 @@ int dt_draw (
 				foot[i * 4 + (size_t)q] = (uint8_t)((v > 255.0 ? 255.0 : v) + 0.5);
 			}
 			foot[i * 4 + 3] = 255;
-			keep[i] = mask[i] && in_keep(x, y, (int)opt[O_KEEP]);
 		}
 	}
-	paint(height, keep, ch, cw, foot, head, oh, lift, proj);
+	if (dz) memset(dz, 0, (size_t)oh * (size_t)cw);
+	paint(height, keep, ch, cw, foot, head, oh, lift, proj, dz);
 	rc = 0;
 done:
 	free(height);
@@ -508,9 +549,176 @@ done:
 	free(mask);
 	free(tint);
 	free(snw);
+	free(dd);
 	free(keep);
 	free(foot);
 	return rc;
+}
+
+/*==============================================================================================================================*/
+
+int dt_draw (
+	const uint8_t *hill, const uint8_t *mtn, int cw, int ch, int r, int c,
+	const uint8_t *tex, int tw, int th, const uint8_t *ftex, int fw, int fh, const uint8_t *stex, int sw, int sh,
+	double lift, double h_lift, double m_lift, int mode, double lo, double hi, const double *light, double inten,
+	const double *opt, const double *pts, int npts, uint8_t *proj, int oh, int head)
+{
+	return run(hill, mtn, cw, ch, r, c, tex, tw, th, ftex, fw, fh, stex, sw, sh, lift, h_lift, m_lift, mode, lo, hi,
+		light, inten, opt, pts, npts, proj, oh, head, NULL, NULL);
+}
+
+int dt_foot (
+	const uint8_t *hill, const uint8_t *mtn, int cw, int ch, double lift, double h_lift, double m_lift, int mode,
+	const double *light, double inten, const double *opt, const double *pts, int npts, double *fo)
+{
+	if (!fo) return -1;
+	return run(hill, mtn, cw, ch, 0, 0, NULL, 0, 0, NULL, 0, 0, NULL, 0, 0, lift, h_lift, m_lift, mode, -1.0, 0.0,
+		light, inten, opt, pts, npts, NULL, 0, 0, NULL, fo);
+}
+
+/*==============================================================================================================================*/
+/*=> - Span: bake dx, dz, shade, blend per drawn pixel; draw with land, face, snow and two blend tables -                       */
+/*==============================================================================================================================*/
+
+static void wr16 (uint8_t *p, unsigned v)
+{
+	p[0] = (uint8_t)(v & 255u);
+	p[1] = (uint8_t)((v >> 8) & 255u);
+}
+
+static void wr32 (uint8_t *p, unsigned v)
+{
+	wr16(p, v & 65535u);
+	wr16(p + 2, (v >> 16) & 65535u);
+}
+
+static unsigned rd16 (const uint8_t *p)
+{
+	return (unsigned)p[0] | ((unsigned)p[1] << 8);
+}
+
+int dt_span_bound (int oh, int tw)
+{
+	if (oh < 1 || tw < 1) return -1;
+	return 8 + (oh + 1) * 2 + oh * tw * 4;
+}
+
+int dt_span (
+	const uint8_t *hill, const uint8_t *mtn, int cw, int ch,
+	double lift, double h_lift, double m_lift, int mode, const double *light, double inten,
+	const double *opt, const double *pts, int npts, int oh, int head, uint8_t *blob, int cap)
+{
+	size_t on = (size_t)oh * (size_t)cw;
+	uint8_t *img = (uint8_t *)malloc(on * 4);
+	uint8_t *dz = (uint8_t *)malloc(on);
+	uint8_t *off, *ent;
+	int y, x, n = 0, e = 0, need = -1;
+	if (!img || !dz || !blob) goto done;
+	if (run(hill, mtn, cw, ch, 0, 0, NULL, 0, 0, NULL, 0, 0, NULL, 0, 0, lift, h_lift, m_lift, mode, -1.0, 0.0,
+		light, inten, opt, pts, npts, img, oh, head, dz, NULL) != 0) goto done;
+	for (y = 0; y < oh; y++)
+		for (x = 0; x < cw; x++)
+			if (!mag(img + ((size_t)y * (size_t)cw + (size_t)x) * 4)) n++;
+	if (n > 65535 || cap < 8 + (oh + 1) * 2 + n * 4) goto done;
+	wr16(blob, (unsigned)oh);
+	wr16(blob + 2, (unsigned)cw);
+	wr32(blob + 4, (unsigned)n);
+	off = blob + 8;
+	ent = off + (oh + 1) * 2;
+	for (y = 0; y < oh; y++) {
+		int prev = -1;
+		wr16(off + y * 2, (unsigned)e);
+		for (x = 0; x < cw; x++) {
+			size_t i = (size_t)y * (size_t)cw + (size_t)x;
+			if (mag(img + i * 4)) continue;
+			ent[e * 4] = (uint8_t)(x - prev);
+			ent[e * 4 + 1] = dz[i];
+			ent[e * 4 + 2] = img[i * 4];
+			ent[e * 4 + 3] = img[i * 4 + 1];
+			prev = x;
+			e++;
+		}
+	}
+	wr16(off + oh * 2, (unsigned)e);
+	need = 8 + (oh + 1) * 2 + n * 4;
+done:
+	free(img);
+	free(dz);
+	return need;
+}
+
+int dt_span_draw (
+	const uint8_t *blob, uint8_t *dst, const uint8_t *tex, int tw, int th, const uint8_t *ftex, int fw, int fh,
+	const uint8_t *fcol, const uint8_t *stex, int sw, int sh, const uint16_t *lf, const uint16_t *ls,
+	int cell_r, int cell_c, int head, double *sec)
+{
+	unsigned oh, cw, y, a, b, e;
+	const uint8_t *off, *ent;
+	int sx0, sy0;
+	struct timespec t0, t1;
+	if (!blob || !dst || !tex || !lf || !ls || tw < 1 || th < 1) return -1;
+	oh = rd16(blob);
+	cw = rd16(blob + 2);
+	off = blob + 8;
+	ent = off + (oh + 1) * 2;
+	sx0 = 100 * cell_c - 135;
+	sy0 = 50 * cell_r - 6;
+	clock_gettime(CLOCK_MONOTONIC, &t0);
+	for (y = 0; y < oh; y++) {
+		int x = -1;
+		a = rd16(off + y * 2);
+		b = rd16(off + (y + 1) * 2);
+		for (e = a; e < b; e++) {
+			const uint8_t *p = ent + e * 4;
+			int yf, sx, sy, k, rgb[3];
+			unsigned bl, wf, ws;
+			uint8_t *o;
+			x += p[0];
+			yf = (int)y - head + (int)p[1];
+			sx = sx0 + x + (yf << 1);
+			sy = sy0 + yf - (x >> 1) - (x & 1);
+			{
+				int tx = sx % tw, ty = sy % th;
+				const uint8_t *tp;
+				if (tx < 0) tx += tw;
+				if (ty < 0) ty += th;
+				tp = tex + ((size_t)ty * (size_t)tw + (size_t)tx) * 3;
+				rgb[0] = tp[0];
+				rgb[1] = tp[1];
+				rgb[2] = tp[2];
+			}
+			bl = p[3];
+			wf = lf[bl];
+			ws = stex ? ls[bl] : 0u;
+			if (wf) {
+				int fc[3];
+				if (ftex) {
+					int tx = sx % fw, ty = sy % fh;
+					const uint8_t *tp;
+					if (tx < 0) tx += fw;
+					if (ty < 0) ty += fh;
+					tp = ftex + ((size_t)ty * (size_t)fw + (size_t)tx) * 3;
+					for (k = 0; k < 3; k++) fc[k] = tp[k] ? tp[k] : 1;
+				} else
+					for (k = 0; k < 3; k++) fc[k] = fcol[k];
+				for (k = 0; k < 3; k++) rgb[k] += ((fc[k] - rgb[k]) * (int)wf) >> 8;
+			}
+			if (ws) {
+				int tx = sx % sw, ty = sy % sh;
+				const uint8_t *tp;
+				if (tx < 0) tx += sw;
+				if (ty < 0) ty += sh;
+				tp = stex + ((size_t)ty * (size_t)sw + (size_t)tx) * 3;
+				for (k = 0; k < 3; k++) rgb[k] += (((int)tp[k] - rgb[k]) * (int)ws) >> 8;
+			}
+			o = dst + ((size_t)y * (size_t)cw + (size_t)x) * 4;
+			for (k = 0; k < 3; k++) o[k] = (uint8_t)((rgb[k] * p[2] + 127) / 255);
+			o[3] = 255;
+		}
+	}
+	clock_gettime(CLOCK_MONOTONIC, &t1);
+	if (sec) *sec = (double)(t1.tv_sec - t0.tv_sec) + (double)(t1.tv_nsec - t0.tv_nsec) * 1e-9;
+	return 0;
 }
 
 /*==============================================================================================================================*/

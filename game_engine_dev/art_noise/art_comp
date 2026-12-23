@@ -1,0 +1,11 @@
+#!/bin/bash
+set -e
+
+cd "$(dirname "$0")"
+
+CXXFLAGS="-std=c++17 -O2 -Wall -Wextra"
+
+g++ $CXXFLAGS -fPIC -shared -o libart_noise.so art_noise.cpp art_api.cpp
+g++ $CXXFLAGS -o art_tester art_noise.cpp art_tester.cpp
+
+echo "built ./art_tester ./libart_noise.so"
