@@ -17,6 +17,7 @@
 #include "map_art.h"
 
 static const char *G_BANK[MapArt::N_BANK] = {"desert", "plains", "grassland", "blacksoil", "ocean", "sea", "coast"};
+static const int G_TB[TERRAIN_N] = {0, 1, 2, 3, 4, 5, 6, 5, 6};
 static const char *G_LAND[MapArt::N_CL] = {"desert1", "plains2", "grassland3", "grassland4"};
 static const char *G_SHEET[MapArt::N_SH] = {"s1", "s2", "s4", "s2s1", "s4s2", "s4s1d"};
 static const int G_SN[MapArt::N_SH] = {4, 8, 16, 8, 16, 16};
@@ -53,14 +54,16 @@ static bool rd_ppm (const std::string &path, int &w, int &h, std::vector<uint8_t
     return (bool)f.read((char *)rgb.data(), (std::streamsize)rgb.size());
 }
 
-static int bank_of (u8 t, u8 cl) {
-    if (t == TERR_OCEAN[0]) return 4;
-    if (t == TERR_SEA[0] || t == TERR_INLAND_SEA[0]) return 5;
-    if (t == TERR_COASTAL[0] || t == TERR_INLAND_LAKE[0]) return 6;
-    if (cl == CLIMATE_DESERT) return 0;
-    if (cl == CLIMATE_GRASSLAND) return 2;
-    if (cl == CLIMATE_BLACK_SOIL) return 3;
-    return 1;
+static int ter_of (u8 t, u8 cl) {
+    if (t == TERR_OCEAN[0]) return TER_OCEAN;
+    if (t == TERR_SEA[0]) return TER_SEA;
+    if (t == TERR_COASTAL[0]) return TER_COAST;
+    if (t == TERR_INLAND_SEA[0]) return TER_INLAND_SEA;
+    if (t == TERR_INLAND_LAKE[0]) return TER_INLAND_LAKE;
+    if (cl == CLIMATE_DESERT) return TER_DESERT;
+    if (cl == CLIMATE_GRASSLAND) return TER_GRASSLANDS;
+    if (cl == CLIMATE_BLACK_SOIL) return TER_BLACKSOIL;
+    return TER_PLAINS;
 }
 
 static int mask (int g, int dr, int dc, int al, int nb) {
@@ -162,7 +165,7 @@ bool MapArt::tex (const std::string &path, int k) {
 }
 
 bool MapArt::load (const std::string &terr, const std::string &clim, const std::string &dat, const std::string &art,
-    const std::string &mate_path, const std::string &tex_root) {
+    const std::string &mate_path, const std::string &tex_root, const std::string &bld, int bm) {
     MapTerrainData td;
     if (!MapLoader::load_terrain_ppm(terr.c_str(), td)) return fail("terrain " + terr);
     m_w = td.width();
@@ -172,15 +175,18 @@ bool MapArt::load (const std::string &terr, const std::string &clim, const std::
     if (!rd_ppm(clim, cw, ch, rgb) || cw != m_w || ch != m_h) return fail("climate " + clim);
     const size_t n = (size_t)m_w * m_h;
     m_kd.assign(n, 0);
-    m_tb.assign(n, 0);
+    m_ti.assign(n, 0);
     for (size_t i = 0; i < n; i++) {
         const u8 t = td.data()[i];
         const u8 cl = climate_from_rgb(rgb[i * 3], rgb[i * 3 + 1], rgb[i * 3 + 2], nullptr);
-        m_tb[i] = (uint8_t)bank_of(t, cl);
+        m_ti[i] = (uint8_t)ter_of(t, cl);
         m_kd[i] = t == TERR_HILLS[0] ? 1 : ((t == TERR_MOUNTAINS[0] || t == TERR_VOLCANO[0]) ? 2 : 0);
     }
     for (int k = 0; k < N_BANK; k++)
         if (!bank(dat + "/tile_" + G_BANK[k] + ".dat15", m_bk[k])) return fail(dat + "/tile_" + G_BANK[k] + ".dat15");
+    m_bm = bm;
+    if (m_bm == B_JW && !m_jw.load(terr, clim, tex_root, bld)) return fail("mk8 jw " + m_jw.err());
+    if (m_bm != B_JW && !m_tw.load(terr, clim, tex_root, bld)) return fail("mk8 tw " + m_tw.err());
     if (!mate(mate_path)) return fail("mate " + mate_path);
     if (!m_art.load(art)) return fail("art " + m_art.err());
     for (int k = 0; k < N_CL; k++) {
@@ -298,6 +304,7 @@ void MapArt::picks () {
 
 void MapArt::rc (bool on) {
     m_rc = on;
+    m_pn.clear();
     picks();
     m_art.drop();
 }
@@ -314,9 +321,12 @@ bool MapArt::at (int u, int v, int &r, int &c) const {
 }
 
 void MapArt::flat (uint8_t *fr, int fw, int fh, int x, int y, int r, int c) const {
-    const Bank &b = m_bk[m_tb[(size_t)r * m_w + c]];
+    const Bank &b = m_bk[G_TB[m_ti[(size_t)r * m_w + c]]];
     const int sr = r - c, it = modp((r + c - (sr & 1)) / 2, b.m_rows) * b.m_cols + modp(sr, b.m_cols);
-    const uint8_t *px = b.m_px.data() + (size_t)it * T_W * T_H * 3, *rn = b.m_rn.data() + (size_t)it * T_H * 2;
+    tile(fr, fw, fh, x, y, b.m_px.data() + (size_t)it * T_W * T_H * 3, b.m_rn.data() + (size_t)it * T_H * 2);
+}
+
+void MapArt::tile (uint8_t *fr, int fw, int fh, int x, int y, const uint8_t *px, const uint8_t *rn) const {
     for (int ty = 0; ty < T_H; ty++) {
         const int fy = y + ty;
         if (fy < 0 || fy >= fh) continue;
@@ -332,14 +342,58 @@ void MapArt::flat (uint8_t *fr, int fw, int fh, int x, int y, int r, int c) cons
 }
 
 int MapArt::draw (uint8_t *fr, int fw, int fh, int x, int y) const {
+    m_fr++;
+    m_nm = 0;
+    int n = 0;
+    for (int py = fdiv(y, C_H); py <= fdiv(y + fh - 1, C_H); py++)
+        for (int px = fdiv(x, C_W); px <= fdiv(x + fw - 1, C_W); px++) {
+            Pane &p = m_pn[(uint64_t)(uint32_t)px << 32 | (uint32_t)py];
+            if (p.m_px.empty()) {
+                p.m_px.resize((size_t)C_W * C_H * 4);
+                n += rnd(p.m_px.data(), C_W, C_H, px * C_W, py * C_H);
+                m_nm++;
+            }
+            p.m_fr = m_fr;
+            const int xa = std::max(x, px * C_W), xb = std::min(x + fw, px * C_W + C_W);
+            const int ya = std::max(y, py * C_H), yb = std::min(y + fh, py * C_H + C_H);
+            for (int wy = ya; wy < yb; wy++)
+                memcpy(fr + ((size_t)(wy - y) * fw + xa - x) * 4, &p.m_px[((size_t)(wy - py * C_H) * C_W + xa - px * C_W) * 4],
+                    (size_t)(xb - xa) * 4);
+        }
+    for (auto it = m_pn.begin(); it != m_pn.end();)
+        it = it->second.m_fr != m_fr ? m_pn.erase(it) : std::next(it);
+    return n;
+}
+
+void MapArt::dirty (int r, int c) {
+    const int cx = (c - r) * U_DX, cy = (c + r) * U_DY, hw = T_W + A_CW / 2;
+    const int x0 = cx - hw, x1 = cx + hw, y0 = cy - T_H - m_top - A_FT, y1 = cy + T_H + A_FT;
+    for (int py = fdiv(y0, C_H); py <= fdiv(y1, C_H); py++)
+        for (int px = fdiv(x0, C_W); px <= fdiv(x1, C_W); px++) m_pn.erase((uint64_t)(uint32_t)px << 32 | (uint32_t)py);
+}
+
+void MapArt::bl (bool on) {
+    m_bl = on;
+    m_pn.clear();
+}
+
+int MapArt::rnd (uint8_t *fr, int fw, int fh, int x, int y) const {
     if (m_art.pairs() > (size_t)A_CAP) m_art.drop();
-    uint32_t *p = (uint32_t *)fr;
-    std::fill(p, p + (size_t)fw * fh, G_BG);
+    const int gh = fh + m_top + A_FT;
+    m_gb.resize((size_t)fw * gh * 4);
+    uint8_t *gb = m_gb.data();
     const int u0 = fdiv(x - T_W, U_DX), u1 = fdiv(x + fw + T_W, U_DX);
     int r, c, n = 0;
-    for (int v = fdiv(y - T_H, U_DY); v <= fdiv(y + fh + T_H, U_DY); v++)
-        for (int u = u0; u <= u1; u++)
-            if (at(u, v, r, c)) flat(fr, fw, fh, u * U_DX - U_DX - x, v * U_DY - U_DY - y, r, c);
+    if (m_bl && m_bm == B_JW) m_jw.draw(gb, fw, gh, x, y);
+    else if (m_bl) m_tw.draw(gb, fw, gh, x, y);
+    else {
+        std::fill((uint32_t *)gb, (uint32_t *)gb + (size_t)fw * gh, G_BG);
+        for (int v = fdiv(y - T_H, U_DY); v <= fdiv(y + gh + T_H, U_DY); v++)
+            for (int u = u0; u <= u1; u++)
+                if (at(u, v, r, c)) flat(gb, fw, gh, u * U_DX - U_DX - x, v * U_DY - U_DY - y, r, c);
+    }
+    memcpy(fr, gb, (size_t)fw * fh * 4);
+    m_art.gnd(gb, fw, gh);
     for (int v = fdiv(y - A_FT, U_DY); v <= fdiv(y + fh + m_top, U_DY); v++)
         for (int u = u1; u >= u0; u--) {
             if (!at(u, v, r, c)) continue;
@@ -347,7 +401,6 @@ int MapArt::draw (uint8_t *fr, int fw, int fh, int x, int y) const {
             const uint16_t ph = m_ph[i], pm = m_pm[i];
             if (ph == P_NONE) continue;
             const int cx = u * U_DX - x, cy = v * U_DY - y;
-            m_art.land(m_tb[i] < N_CL ? m_lx[m_tb[i]] : 0);
             if (pm != P_NONE && m_art.feet()) {
                 n += m_art.fuse(m_sh[pm >> 13], pm & 255, (pm >> 8) & 31, m_sh[ph >> 13], ph & 255, (ph >> 8) & 31,
                     fr, fw, fh, cx - A_CW / 2, cy - A_FT / 2, r, c);
@@ -357,6 +410,7 @@ int MapArt::draw (uint8_t *fr, int fw, int fh, int x, int y) const {
             const ArtSheet &s = m_art.sheet(m_sh[q >> 13], pm != P_NONE ? 0 : 1);
             n += m_art.put(s, q & 255, (q >> 8) & 31, fr, fw, fh, cx - s.cw() / 2, cy - (s.hd() + A_FT / 2), r, c);
         }
+    m_art.gnd(nullptr, 0, 0);
     return n;
 }
 
@@ -375,7 +429,7 @@ void MapArt::mini (uint8_t *px, int mw, int mh) const {
             float f = 1.0f;
             if (r >= 0 && c >= 0 && r < m_h && c < m_w) {
                 const size_t i = (size_t)r * m_w + c;
-                col = m_kd[i] == 2 ? G_MTN : m_bk[m_tb[i]].m_mc;
+                col = m_kd[i] == 2 ? G_MTN : m_bk[G_TB[m_ti[i]]].m_mc;
                 f = m_kd[i] == 1 ? 0.75f : 1.0f;
             }
             for (int j = 0; j < 3; j++) o[j] = (uint8_t)(col[j] * f);

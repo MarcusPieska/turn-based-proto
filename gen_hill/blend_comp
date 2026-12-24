@@ -1,0 +1,16 @@
+#!/bin/bash
+set -e
+
+cd "$(dirname "$0")"
+
+GE=../game_engine_dev
+INC="-I$GE -I$GE/map_loader -I$GE/adv_map_gen -Idia_blend"
+CXXFLAGS="-std=c++17 -O2 -Wall -Wextra"
+
+g++ $CXXFLAGS $INC $(sdl2-config --cflags) -o blend_view_tester blend_view.cpp map_blend.cpp \
+    $GE/map_loader/map_loader.cpp $GE/map_loader/map_terrain_data.cpp $GE/map_loader/map_terrain_validate.cpp \
+    dia_blend/dia_map.cpp dia_blend/dia_grid.cpp dia_blend/dia_corn.cpp dia_blend/dia_pat.cpp dia_blend/dia_dat15.cpp \
+    dia_blend/dia_sisj.cpp dia_blend/dia_rim.cpp dia_blend/dia_edge.cpp \
+    $(sdl2-config --libs) -lpng -lz
+
+echo "built ./blend_view_tester"

@@ -4,11 +4,14 @@ set -e
 cd "$(dirname "$0")"
 
 GE=../game_engine_dev
-INC="-I$GE -I$GE/art_noise -I$GE/map_loader -I$GE/adv_map_gen"
+M8=../exp_blend/blend_mk8
+INC="-I$GE -I$GE/art_noise -I$GE/map_loader -I$GE/adv_map_gen -Idia_blend -I$M8"
 CXXFLAGS="-std=c++17 -O2 -Wall -Wextra"
 
 g++ $CXXFLAGS $INC $(sdl2-config --cflags) -o map_art_tester map_art.cpp map_art_view.cpp $GE/art_noise/art_noise.cpp \
     $GE/map_loader/map_loader.cpp $GE/map_loader/map_terrain_data.cpp $GE/map_loader/map_terrain_validate.cpp \
-    $(sdl2-config --libs) -lSDL2_image
+    dia_blend/dia_map.cpp dia_blend/dia_grid.cpp dia_blend/dia_corn.cpp dia_blend/dia_pat.cpp dia_blend/dia_dat15.cpp \
+    dia_blend/dia_sisj.cpp dia_blend/dia_rim.cpp $M8/mk8_tw_blend.cpp $M8/mk8_jw_blend.cpp \
+    $(sdl2-config --libs) -lSDL2_image -lpng -lz
 
 echo "built ./map_art_tester"

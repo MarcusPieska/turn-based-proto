@@ -16,6 +16,7 @@ RESULTS_*
 *.trace
 *driver
 *.o
+*.bin
 
 map_driver
 map_driver.exe

@@ -7,22 +7,29 @@
 
 #include <cstdint>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 #include "art_noise.h"
+#include "mk8_jw_blend.h"
+#include "mk8_tw_blend.h"
 
 //================================================================================================================================
 //=> - MapArt -
 //================================================================================================================================
 
-// MapArt: a full game map (terrain and climate PPMs) drawn as flat climate and water tiles from the dat15 banks, with hills
-// and mountains z-lifted on top by an ArtSet. No blending. Tile (r, c) has its center at ((c - r) * 50, (c + r) * 25) in
-// world px. Sprite sizes pick s4 or s2 on aligned all-hill (or all-mountain) blocks, else s1; the sheet row is the tile
-// mod 4, 8 or 16 and the column the mate mask, as in art_board.py, with its fallbacks (s4s1d, s4s2, s2s1) and the
-// recursive mating rc() switches. Map edges do not wrap. Mountains use the fused cache over the hill picked from the land
-// grid (hills plus mountains); the cache is dropped once it holds A_CAP pairs. Sprites take the land texture of their
-// tile's climate, the same blurred texture its flat bank was cut from, loaded from the texture root as ArtSet lands.
-// draw() fills an RGBA frame whose top-left is world (x, y), drawing only tiles that reach into it.
+// MapArt: a full game map (terrain and climate PPMs) drawn as climate and water tiles, blended by the mk8 pixel programs,
+// per tile (Mk8Tw, the default) or per junction (Mk8Jw) as picked at load, with hills and mountains z-lifted on top by an
+// ArtSet. Tile (r, c) has its center at ((c - r) * 50, (c + r) * 25) in world px. bl() switches to flat tiles from the
+// dat15 banks, which also give the minimap colours. Sprite sizes pick s4 or s2 on aligned all-hill (or all-mountain)
+// blocks, else s1; the sheet row is the tile mod 4, 8 or 16 and the column the mate mask, as in art_board.py, with its
+// fallbacks (s4s1d, s4s2, s2s1) and the recursive mating rc() switches. Map edges do not wrap. Mountains use the fused
+// cache over the hill picked from the land grid (hills plus mountains); the cache is dropped once it holds A_CAP pairs.
+// rnd() lays the (blended or flat) ground into m_gb, the frame plus the rows a sprite can lift from, copies it to the
+// frame, and the sprites take their colour from it, each pixel from the ground it was lifted off. The frame is RGBA, its
+// top-left at world (x, y), and only tiles that reach into it are drawn. draw() fills the frame from m_pn, fully rendered
+// C_W x C_H panes on a world-aligned grid, each made by rnd() the first time it reaches into the window and dropped once
+// it leaves; dirty(r, c) drops the panes that tile's ground, sprite or blend can touch, for later map changes.
 
 class MapArt {
 public:
@@ -37,14 +44,24 @@ public:
     static const int A_FT = 74;                                                     // foot cell height of the add
     static const int A_CAP = 4096;                                                  // fused pairs kept before a drop
     static const uint16_t P_NONE = 0xffff;                                          // no sprite on the tile
+    static const int B_TW = 0;                                                      // blender: mk8 per tile
+    static const int B_JW = 1;                                                      // blender: mk8 per junction
+    static const int C_W = 800;                                                     // cache pane width, px
+    static const int C_H = 400;                                                     // cache pane height, px
 
     bool load (const std::string &terr, const std::string &clim, const std::string &dat, const std::string &art,
-        const std::string &mate, const std::string &tex);
+        const std::string &mate, const std::string &tex, const std::string &bld, int bm = B_TW);
     int draw (uint8_t *fr, int fw, int fh, int x, int y) const;
     void mini (uint8_t *px, int mw, int mh) const;
     void home (int &x, int &y) const;
+    void dirty (int r, int c);
     void rc (bool on);
     bool rc () const { return m_rc; }
+    void bl (bool on);
+    bool bl () const { return m_bl; }
+    int bm () const { return m_bm; }
+    size_t panes () const { return m_pn.size(); }
+    int made () const { return m_nm; }
     int rows () const { return m_h; }
     int cols () const { return m_w; }
     int wx0 () const { return m_x0; }
@@ -63,6 +80,11 @@ private:
         uint8_t m_mc[3] = {0, 0, 0};                                                // mean colour, for the minimap
     };
 
+    struct Pane {
+        std::vector<uint8_t> m_px;                                                  // rendered rgba, C_W * C_H
+        int m_fr = 0;                                                               // last frame drawn
+    };
+
     int m_w = 0;                                                                    // map cols
     int m_h = 0;                                                                    // map rows
     int m_x0 = 0;                                                                   // world left
@@ -71,7 +93,7 @@ private:
     int m_y1 = 0;                                                                   // world bottom
     int m_top = 0;                                                                  // px a sprite reaches above its center
     std::vector<uint8_t> m_kd;                                                      // 0 flat, 1 hill, 2 mountain
-    std::vector<uint8_t> m_tb;                                                      // bank per tile
+    std::vector<uint8_t> m_ti;                                                      // dia terrain id per tile
     std::vector<uint16_t> m_pm;                                                     // mountain pick: sheet << 13, col << 8, row
     std::vector<uint16_t> m_ph;                                                     // land (hill) pick, same packing
     Bank m_bk[N_BANK];                                                              // flat tile banks
@@ -79,6 +101,14 @@ private:
     int m_sh[N_SH] = {-1, -1, -1, -1, -1, -1};                                      // ArtSet sheet per pick sheet
     bool m_rc = true;                                                               // recursive mating
     int m_lx[N_CL] = {0, 0, 0, 0};                                                  // ArtSet land per climate bank
+    bool m_bl = true;                                                               // blend, else flat tiles
+    int m_bm = B_TW;                                                                // blender in use
+    mutable Mk8Tw m_tw;                                                             // mk8 per tile, loaded if m_bm is B_TW
+    mutable Mk8Jw m_jw;                                                             // mk8 per junction, loaded if m_bm is B_JW
+    mutable std::vector<uint8_t> m_gb;                                              // ground, rgba, frame plus sprite reach
+    mutable std::unordered_map<uint64_t, Pane> m_pn;                                // panes in the window, by grid key
+    mutable int m_fr = 0;                                                           // frame count
+    mutable int m_nm = 0;                                                           // panes made in the last draw
     ArtSet m_art;                                                                   // sheets, feet and the fused cache
     std::string m_err;                                                              // last load error
 
@@ -96,6 +126,8 @@ private:
     void picks ();
     bool at (int u, int v, int &r, int &c) const;
     void flat (uint8_t *fr, int fw, int fh, int x, int y, int r, int c) const;
+    void tile (uint8_t *fr, int fw, int fh, int x, int y, const uint8_t *px, const uint8_t *rn) const;
+    int rnd (uint8_t *fr, int fw, int fh, int x, int y) const;
 };
 
 #endif // MAP_ART_H

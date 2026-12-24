@@ -249,9 +249,8 @@ bool ArtSet::load (const std::string &dir) {
     return true;
 }
 
-void ArtSet::ink (uint8_t *o, size_t i, unsigned bl, int s) const {
-    const uint8_t *lt = m_lk ? m_lv[m_lk - 1].px() : m_land.px();
-    int R = lt[i], G = lt[i + 1], B = lt[i + 2];
+void ArtSet::ink (uint8_t *o, const uint8_t *g, size_t i, unsigned bl, int s) const {
+    int R = g[0], G = g[1], B = g[2];
     if (bl) {
         const int wf = m_lf[bl];
         if (wf) {
@@ -349,6 +348,7 @@ int ArtSet::run (const uint8_t *b, int hd, uint8_t *fr, int fw, int fh, int x0, 
     const uint8_t *ent = off + (oh + 1) * 2;
     const int tw = m_land.w(), th = m_land.h();
     const int sx0 = 100 * c - 135, sy0 = 50 * r - 6;
+    const uint8_t *ld = lt();
     int n = 0;
     for (int y = 0; y < oh; y++) {
         const unsigned a = rd16(off + y * 2), e1 = rd16(off + y * 2 + 2);
@@ -365,7 +365,8 @@ int ArtSet::run (const uint8_t *b, int hd, uint8_t *fr, int fw, int fh, int x0, 
             if (CLIP && (fx < 0 || fx >= fw)) continue;
             const int tx = wrap(bx + x + 2 * p[1], tw);
             const int ty = wrap(by + p[1] - ((x + 1) >> 1), th);
-            ink(row + (size_t)fx * 4, ((size_t)ty * (size_t)tw + (size_t)tx) * 3, p[3], p[2]);
+            const size_t i = ((size_t)ty * (size_t)tw + (size_t)tx) * 3;
+            ink(row + (size_t)fx * 4, m_gp ? gpx(fx, fy + p[1]) : ld + i, i, p[3], p[2]);
             n++;
         }
     }
@@ -487,6 +488,7 @@ int ArtSet::add (int ms, int mrow, int mcol, int hs, int hrow, int hcol, uint8_t
     if (x0 >= fw || x0 + cw <= 0 || y0 - A_HOFF >= fh || y0 + ch <= 0) return 0;
     const int tw = m_land.w(), th = m_land.h();
     const int sx0 = 100 * c - 135, sy0 = 50 * r - 6;
+    const uint8_t *ld = lt();
     int n = 0, cx = -1, bx = 0, by = 0;
     auto out = [&](int x, int ly, int s, int bl, int row) {
         const int fy = y0 + ly - A_HOFF;
@@ -498,8 +500,9 @@ int ArtSet::add (int ms, int mrow, int mcol, int hs, int hrow, int hcol, uint8_t
         }
         const int tx = wrap(bx + 2 * row, tw);
         const int ty = wrap(by + row, th);
-        ink(fr + ((size_t)fy * (size_t)fw + (size_t)(x0 + x)) * 4, ((size_t)ty * (size_t)tw + (size_t)tx) * 3,
-            (unsigned)bl, s);
+        const size_t i = ((size_t)ty * (size_t)tw + (size_t)tx) * 3;
+        const uint8_t *g = m_gp ? gpx(x0 + x, y0 + row) : ld + i;
+        ink(fr + ((size_t)fy * (size_t)fw + (size_t)(x0 + x)) * 4, g, i, (unsigned)bl, s);
         n++;
     };
     lift(mb, hb, mg, hg, -x0, fw - x0, out);
@@ -571,6 +574,12 @@ int ArtSet::fuse (int ms, int mrow, int mcol, int hs, int hrow, int hcol, uint8_
     if (x >= 0 && y0 >= 0 && x + cw <= fw && y0 + oh <= fh) return run<false>(b, p->m_hd, fr, fw, fh, x, y0, r, c);
     if (x >= fw || y0 >= fh || x + cw <= 0 || y0 + oh <= 0) return 0;
     return run<true>(b, p->m_hd, fr, fw, fh, x, y0, r, c);
+}
+
+void ArtSet::gnd (const uint8_t *px, int w, int h) const {
+    m_gp = w > 0 && h > 0 ? px : nullptr;
+    m_gw = w;
+    m_gh = h;
 }
 
 int ArtSet::lands (int w, int h, const uint8_t *rgb) {

@@ -1,0 +1,18 @@
+#!/bin/bash
+set -e
+
+cd "$(dirname "$0")"
+
+GE=../../game_engine_dev
+DB=../../gen_hill/dia_blend
+INC="-I$GE -I$GE/map_loader -I$GE/adv_map_gen -I$DB"
+CXXFLAGS="-std=c++17 -O2 -Wall -Wextra"
+SRC="$GE/map_loader/map_loader.cpp $GE/map_loader/map_terrain_data.cpp $GE/map_loader/map_terrain_validate.cpp \
+    $DB/dia_map.cpp $DB/dia_grid.cpp $DB/dia_corn.cpp $DB/dia_pat.cpp $DB/dia_dat15.cpp $DB/dia_sisj.cpp $DB/dia_rim.cpp"
+SDL="$(sdl2-config --cflags) $(sdl2-config --libs) -lpng -lz"
+
+g++ $CXXFLAGS $INC -o mk8_jw_view_tester mk8_jw_view.cpp mk8_jw_blend.cpp $SRC $SDL
+g++ $CXXFLAGS $INC -o mk8_jw_prev_tester mk8_jw_prev.cpp mk8_jw_blend.cpp $SRC $SDL
+g++ $CXXFLAGS $INC -o mk8_tw_view_tester mk8_tw_view.cpp mk8_tw_blend.cpp $SRC $SDL
+
+echo "built ./mk8_jw_view_tester ./mk8_jw_prev_tester ./mk8_tw_view_tester"

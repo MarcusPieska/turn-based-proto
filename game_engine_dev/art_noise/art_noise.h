@@ -5,6 +5,7 @@
 #ifndef ART_NOISE_H
 #define ART_NOISE_H
 
+#include <algorithm>
 #include <cstdint>
 #include <string>
 #include <unordered_map>
@@ -99,7 +100,9 @@ struct ArtPair {
 // cache, and then draws the cached span; drop() empties it. ck() switches the feet to the checker sheets, each cell
 // unpacked to a full grid that the lift reads. lands() adds a land texture variant re-tiled to the baked land size,
 // and land(k) picks the one later draws use (0 is the baked land); the fused cache holds no texels, so it is shared.
-// Not thread safe while the cache fills, a checker cell unpacks, or the land pick changes.
+// gnd() replaces the land texture with an RGBA ground image aligned with the frame (same width, at least as tall): a
+// pixel lifted dz rows takes its colour from the ground dz rows below it, clamped to the last row; nullptr turns it off.
+// Not thread safe while the cache fills, a checker cell unpacks, or the land or ground pick changes.
 
 class ArtSet {
 public:
@@ -132,6 +135,7 @@ public:
     size_t pair_bytes () const;
     int lands (int w, int h, const uint8_t *rgb);
     void land (int k) const { m_lk = k > 0 && k <= (int)m_lv.size() ? k : 0; }
+    void gnd (const uint8_t *px, int w, int h) const;
 
 private:
     std::vector<std::string> m_names;                                               // sheet names, bake order
@@ -143,6 +147,9 @@ private:
     ArtTex m_land;                                                                  // land, sets the wrap size
     std::vector<ArtTex> m_lv;                                                       // land variants, land size
     mutable int m_lk = 0;                                                           // land in use, 0 m_land, k m_lv[k - 1]
+    mutable const uint8_t *m_gp = nullptr;                                          // ground in use, rgba, else land
+    mutable int m_gw = 0;                                                           // ground width, the frame width
+    mutable int m_gh = 0;                                                           // ground height
     ArtTex m_face;                                                                  // face, empty means m_fcol
     ArtTex m_snow;                                                                  // snow
     uint8_t m_fcol[3] = {0, 0, 0};                                                  // flat face colour
@@ -156,7 +163,9 @@ private:
     mutable std::unordered_map<uint64_t, ArtPair> m_pc;                             // fused pairs by slot key
 
     bool fail (const std::string &e);
-    void ink (uint8_t *o, size_t i, unsigned bl, int s) const;
+    const uint8_t *lt () const { return m_lk ? m_lv[m_lk - 1].px() : m_land.px(); }
+    const uint8_t *gpx (int x, int y) const { return m_gp + ((size_t)std::min(y, m_gh - 1) * m_gw + x) * 4; }
+    void ink (uint8_t *o, const uint8_t *g, size_t i, unsigned bl, int s) const;
     const uint8_t *fcell (int si, int lay, int row, int col, const uint32_t *&g) const;
     const uint32_t *unck (const uint8_t *b, int lay) const;
     template <class F>
