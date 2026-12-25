@@ -71,7 +71,7 @@ int main (int argc, char **argv) {
     auto t1 = std::chrono::steady_clock::now();
     const char *bn = m.bm() == MapArt::B_JW ? "mk8 jw" : "mk8 tw";
     const double lm = std::chrono::duration<double, std::milli>(t1 - t0).count();
-    std::printf("map %dx%d loaded in %.0f ms, blend %s\n", m.cols(), m.rows(), lm, bn);
+    std::printf("map %dx%d loaded in %.0f ms, blend %s, trees %s\n", m.cols(), m.rows(), lm, bn, m.trees() ? "on" : "off");
     if (SDL_Init(SDL_INIT_VIDEO) != 0) {
         std::fprintf(stderr, "SDL_Init: %s\n", SDL_GetError());
         return 1;

@@ -29,7 +29,10 @@
 // frame, and the sprites take their colour from it, each pixel from the ground it was lifted off. The frame is RGBA, its
 // top-left at world (x, y), and only tiles that reach into it are drawn. draw() fills the frame from m_pn, fully rendered
 // C_W x C_H panes on a world-aligned grid, each made by rnd() the first time it reaches into the window and dropped once
-// it leaves; dirty(r, c) drops the panes that tile's ground, sprite or blend can touch, for later map changes.
+// it leaves; dirty(r, c) drops the panes that tile's ground, sprite or blend can touch, for later map changes. Trees
+// come from the pre-culled hill and hill+mountain root sheets, packed on the same cells as the height sheets; each pane
+// looks a tile up with the same pick key as its height sprite, builds vis lists of the still visible sprite and shadow
+// pixels, then draws those lists. Desert tiles take no trees; every other hill and mountain does.
 
 class MapArt {
 public:
@@ -70,6 +73,7 @@ public:
     int wy1 () const { return m_y1; }
     const ArtSet &art () const { return m_art; }
     const std::string &err () const { return m_err; }
+    bool trees () const { return m_tok; }
 
 private:
     struct Bank {
@@ -111,6 +115,17 @@ private:
     mutable int m_nm = 0;                                                           // panes made in the last draw
     ArtSet m_art;                                                                   // sheets, feet and the fused cache
     std::string m_err;                                                              // last load error
+    bool m_tok = false;                                                             // tree sheets and sprites loaded
+    int m_tcw[2][N_SH] = {};                                                        // tree sheet cell width, hill/both x sheet
+    int m_tch[2][N_SH] = {};                                                        // tree sheet cell height
+    int m_tnr[2][N_SH] = {};                                                        // tree sheet rows
+    int m_tnc[2][N_SH] = {};                                                        // tree sheet cols
+    std::vector<uint16_t> m_tr[2][N_SH];                                            // roots: x, y, variant per cell
+    std::vector<uint16_t> m_tn[2][N_SH];                                            // root count per cell
+    std::vector<int16_t> m_sx[16];                                                  // tree sprite dx, dy
+    std::vector<uint8_t> m_sc[16];                                                  // tree sprite rgba
+    std::vector<int16_t> m_hx[16];                                                  // shadow dx, dy
+    std::vector<uint8_t> m_ha[16];                                                  // shadow alpha
 
     bool fail (const std::string &e);
     bool bank (const std::string &path, Bank &b);
@@ -128,6 +143,9 @@ private:
     void flat (uint8_t *fr, int fw, int fh, int x, int y, int r, int c) const;
     void tile (uint8_t *fr, int fw, int fh, int x, int y, const uint8_t *px, const uint8_t *rn) const;
     int rnd (uint8_t *fr, int fw, int fh, int x, int y) const;
+    bool tload (const std::string &dir);
+    float th (int r, int c, int x, int y) const;
+    int tput (uint8_t *fr, int fw, int fh, int x, int y, int gh) const;
 };
 
 #endif // MAP_ART_H

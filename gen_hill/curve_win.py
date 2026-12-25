@@ -13,9 +13,11 @@ import curve as curve_lib
 #================================================================================================================================#
 
 class CurveWin:
-    def __init__ (self, app, name, on_done, store=None, title=None):
+    def __init__ (self, app, name, on_done, store=None, title=None, paint=None, edit=None):
         self.m_app = app
         self.m_on = on_done
+        self.m_paint = paint
+        self.m_edit = edit
         self.m_lib = store if store is not None else curve_lib
         self.m_name = name if name else self.m_lib.get_active()
         self.m_pts = self.m_lib.load_line(self.m_name)
@@ -73,6 +75,8 @@ class CurveWin:
         c = self.m_can
         c.delete("all")
         p = self._pad()
+        if self.m_paint:
+            self.m_paint(c, p, p, CURVE_CANVAS_W - p, CURVE_CANVAS_H - p)
         c.create_rectangle(p, p, CURVE_CANVAS_W - p, CURVE_CANVAS_H - p, outline="#444444")
         g0, g1 = getattr(self.m_lib, "GUIDE", ((0.0, 0.0), (1.0, 1.0)))
         x0, y0 = self.to_xy(*g0)
@@ -159,9 +163,12 @@ class CurveWin:
         self.draw()
 
     def on_up (self, ev):
+        was = self.m_drag is not None
         self.m_drag = None
         self.m_pts = self.m_lib.clamp_pts(self.m_pts)
         self.draw()
+        if was and self.m_edit:
+            self.m_edit(list(self.m_pts))
 
     def _fill (self):
         self.m_list.delete(0, tk.END)
@@ -188,6 +195,8 @@ class CurveWin:
     def on_reset (self):
         self.m_pts = self.m_lib.default_pts()
         self.draw()
+        if self.m_edit:
+            self.m_edit(list(self.m_pts))
 
     def on_save (self):
         self.m_lib.save_line(self.m_name, self.m_pts)
@@ -216,5 +225,8 @@ class CurveWin:
 
     def on_close (self):
         self.m_win.destroy()
+
+    def alive (self):
+        return bool(self.m_win.winfo_exists())
 
 #================================================================================================================================#

@@ -16,6 +16,7 @@ python3 s4s2_bake.py
 python3 s4s1_bake.py
 python3 s4s1d_bake.py
 python3 lift_bake.py
+python3 sheet_inv.py sprite_containers
 
 # Testing tools. Not run here. None take arguments; the window holds the options.
 #   python3 map_view.py        2x2 of a saved tile map. Map, atomic, and super grids.

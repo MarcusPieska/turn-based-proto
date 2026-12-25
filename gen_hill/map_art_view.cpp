@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
 #include <fstream>
 #include <sstream>
@@ -204,6 +205,11 @@ bool MapArt::load (const std::string &terr, const std::string &clim, const std::
     }
     m_top = hd + A_FT;
     picks();
+    {
+        const size_t p = art.rfind("/art_noise/");
+        const std::string hill = p == std::string::npos ? art : art.substr(0, p);
+        tload(hill + "/sprite_trees/dense1");
+    }
     m_x0 = -m_h * U_DX;
     m_x1 = m_w * U_DX;
     m_y0 = -m_top;
@@ -411,6 +417,234 @@ int MapArt::rnd (uint8_t *fr, int fw, int fh, int x, int y) const {
             n += m_art.put(s, q & 255, (q >> 8) & 31, fr, fw, fh, cx - s.cw() / 2, cy - (s.hd() + A_FT / 2), r, c);
         }
     m_art.gnd(nullptr, 0, 0);
+    if (m_tok) n += tput(fr, fw, fh, x, y, gh);
+    return n;
+}
+
+static unsigned rd16 (const uint8_t *p) {
+    return (unsigned)p[0] | ((unsigned)p[1] << 8);
+}
+
+static uint32_t rd32 (const uint8_t *p) {
+    uint32_t v;
+    memcpy(&v, p, 4);
+    return v;
+}
+
+static bool rd_cfg (const std::string &path, int &cw, int &ch) {
+    std::ifstream f(path);
+    std::string ln;
+    cw = ch = 0;
+    while (std::getline(f, ln)) {
+        if (ln.compare(0, 8, "cell_w==") == 0) cw = std::atoi(ln.c_str() + 8);
+        if (ln.compare(0, 8, "cell_h==") == 0) ch = std::atoi(ln.c_str() + 8);
+    }
+    return cw > 0 && ch > 0;
+}
+
+static bool rd_png (const std::string &path, int &w, int &h, std::vector<uint8_t> &px) {
+    SDL_Surface *s = IMG_Load(path.c_str());
+    SDL_Surface *t = s ? SDL_ConvertSurfaceFormat(s, SDL_PIXELFORMAT_RGBA32, 0) : nullptr;
+    if (s) SDL_FreeSurface(s);
+    if (!t) return false;
+    w = t->w;
+    h = t->h;
+    px.resize((size_t)w * h * 4);
+    for (int y = 0; y < h; y++) memcpy(&px[(size_t)y * w * 4], (const uint8_t *)t->pixels + (size_t)y * t->pitch, (size_t)w * 4);
+    SDL_FreeSurface(t);
+    return true;
+}
+
+bool MapArt::tload (const std::string &dir) {
+    static const char *KND[2] = {"hill", "both"};
+    m_tok = false;
+    for (int k = 0; k < 2; k++)
+        for (int g = 0; g < N_SH; g++) {
+            const std::string d = dir + "/" + KND[k] + "/" + G_SHEET[g];
+            if (!rd_cfg(d + "/sheet.cfg", m_tcw[k][g], m_tch[k][g])) return false;
+            std::ifstream f(d + "/roots.bin", std::ios::binary);
+            char mg[4];
+            uint16_t nr = 0, nc = 0;
+            if (!f.read(mg, 4) || std::memcmp(mg, "TRRT", 4) || !f.read((char *)&nr, 2) || !f.read((char *)&nc, 2)) return false;
+            if (!nr || !nc) return false;
+            m_tnr[k][g] = nr;
+            m_tnc[k][g] = nc;
+            m_tn[k][g].assign((size_t)nr * nc, 0);
+            m_tr[k][g].clear();
+            for (int i = 0; i < (int)nr * nc; i++) {
+                uint16_t n = 0;
+                if (!f.read((char *)&n, 2)) return false;
+                m_tn[k][g][i] = n;
+                for (int j = 0; j < n; j++) {
+                    uint16_t x = 0, y = 0;
+                    uint8_t v = 0;
+                    if (!f.read((char *)&x, 2) || !f.read((char *)&y, 2) || !f.read((char *)&v, 1)) return false;
+                    m_tr[k][g].push_back(x);
+                    m_tr[k][g].push_back(y);
+                    m_tr[k][g].push_back(v);
+                }
+            }
+        }
+    for (int v = 0; v < 16; v++) {
+        int w = 0, h = 0;
+        std::vector<uint8_t> px;
+        const std::string nm = dir + "/pine/" + (v < 10 ? "0" : "") + std::to_string(v) + ".png";
+        if (!rd_png(nm, w, h, px)) return false;
+        m_sx[v].clear();
+        m_sc[v].clear();
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++) {
+                const uint8_t *p = &px[((size_t)y * w + x) * 4];
+                if (!p[3]) continue;
+                m_sx[v].push_back((int16_t)(x - w / 2));
+                m_sx[v].push_back((int16_t)(y - h + 1));
+                m_sc[v].insert(m_sc[v].end(), p, p + 4);
+            }
+        const std::string ns = dir + "/pine/" + (v < 10 ? "0" : "") + std::to_string(v) + "s.png";
+        m_hx[v].clear();
+        m_ha[v].clear();
+        if (!rd_png(ns, w, h, px)) return false;
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++) {
+                const uint8_t *p = &px[((size_t)y * w + x) * 4];
+                if (!p[3]) continue;
+                m_hx[v].push_back((int16_t)(x + 1 - w / 2));
+                m_hx[v].push_back((int16_t)(y - h / 2));
+                m_ha[v].push_back(p[3]);
+            }
+    }
+    m_tok = true;
+    return true;
+}
+
+float MapArt::th (int r, int c, int x, int y) const {
+    if (r < 0 || c < 0 || r >= m_h || c >= m_w || !m_art.feet()) return -1.0f;
+    const size_t i = (size_t)r * m_w + c;
+    const uint16_t ph = m_ph[i], pm = m_pm[i];
+    if (ph == P_NONE) return -1.0f;
+    auto one = [&](uint16_t q, int lay) -> float {
+        const int si = m_sh[q >> 13];
+        if (si < 0) return -1.0f;
+        const uint8_t *b = m_art.foot(si, lay).cell(q & 255, (q >> 8) & 31);
+        if (!b) return -1.0f;
+        const int cw = (int)rd16(b), ch = (int)rd16(b + 2);
+        if (x < 0 || y < 0 || x >= cw || y >= ch) return -1.0f;
+        const uint8_t *st = b + 8, *y0s = st + (cw + 1) * 2;
+        const int y0 = y0s[x], a = (int)rd16(st + x * 2), e = (int)rd16(st + x * 2 + 2);
+        if (y < y0 || y >= y0 + (e - a)) return -1.0f;
+        const uint32_t p = rd32(y0s + cw + (size_t)(a + (y - y0)) * 4);
+        return p == ArtSet::A_HOLE ? -1.0f : (float)(p & 0xfff) / 32.0f;
+    };
+    float h = one(ph, 1), m = pm != P_NONE ? one(pm, 0) : -1.0f;
+    if (h < 0.0f) return m;
+    return m < 0.0f ? h : h + m;
+}
+
+int MapArt::tput (uint8_t *fr, int fw, int fh, int x, int y, int gh) const {
+    const int pad = 24, zx = x - pad, zy = y - m_top - pad, zw = fw + pad * 2, zh = gh + m_top + pad * 2;
+    std::vector<float> zz((size_t)zw * zh, -1.0f);
+    const int u0 = fdiv(zx - T_W - 8 * U_DX, U_DX), u1 = fdiv(zx + zw + T_W + 8 * U_DX, U_DX);
+    int r, c;
+    for (int v = fdiv(zy - T_H, U_DY); v <= fdiv(zy + zh + T_H, U_DY); v++)
+        for (int u = u0; u <= u1; u++) {
+            if (!at(u, v, r, c) || m_ph[(size_t)r * m_w + c] == P_NONE) continue;
+            const int cx = u * U_DX, cy = v * U_DY, x0 = cx - A_CW / 2, y0 = cy - A_FT / 2;
+            for (int fy = 0; fy < A_FT; fy++)
+                for (int fx = 0; fx < A_CW; fx++) {
+                    const int px = x0 + fx - zx, py = y0 + fy - zy;
+                    if (px < 0 || py < 0 || px >= zw || py >= zh) continue;
+                    const float h = th(r, c, fx, fy);
+                    if (h > zz[(size_t)py * zw + px]) zz[(size_t)py * zw + px] = h;
+                }
+        }
+    std::vector<float> sky((size_t)(zh + 1) * zw, 1.0e30f);
+    for (int col = 0; col < zw; col++) {
+        float below = 1.0e30f;
+        for (int row = zh - 1; row >= 0; row--) {
+            const float z = zz[(size_t)row * zw + col];
+            const float v = z >= 0.0f ? (float)(zy + row) - std::rint(z) : 1.0e30f;
+            if (v < below) below = v;
+            sky[(size_t)row * zw + col] = below;
+        }
+    }
+    auto vis = [&](int gx, int gy, int wx, int wy) {
+        const int col = wx - zx, row = gy - zy;
+        if (col < 0 || col >= zw) return true;
+        if (row < 0) return true;
+        int rr = col < gx - zx ? row : row + 1;
+        if (rr > zh) rr = zh;
+        return (float)wy < sky[(size_t)rr * zw + col];
+    };
+    struct Tr {
+        int gx, gy, by, v;
+    };
+    std::vector<Tr> ts;
+    for (int v = fdiv(zy - T_H, U_DY); v <= fdiv(zy + zh + T_H, U_DY); v++)
+        for (int u = u0; u <= u1; u++) {
+            if (!at(u, v, r, c)) continue;
+            const size_t i = (size_t)r * m_w + c;
+            const uint16_t ph = m_ph[i], pm = m_pm[i];
+            if (ph == P_NONE) continue;
+            const int both = m_kd[i] == 2;
+            const uint16_t q = both && pm != P_NONE ? pm : ph;
+            const int sh = (int)(q >> 13), row = (int)(q & 255), col = (int)((q >> 8) & 31);
+            if (sh < 0 || sh >= N_SH || row >= m_tnr[both][sh] || col >= m_tnc[both][sh]) continue;
+            const int cell = row * m_tnc[both][sh] + col, n = m_tn[both][sh][cell];
+            if (n <= 0) continue;
+            const int cx = ((c - r) * U_DX), cy = ((c + r) * U_DY), x0 = cx - A_CW / 2, y0 = cy - A_FT / 2;
+            size_t off = 0;
+            for (int t = 0; t < cell; t++) off += m_tn[both][sh][t];
+            for (int t = 0; t < n; t++) {
+                const int gx = x0 + m_tr[both][sh][(off + t) * 3], gy = y0 + m_tr[both][sh][(off + t) * 3 + 1];
+                const int px = gx - zx, py = gy - zy;
+                if (px < 0 || py < 0 || px >= zw || py >= zh) continue;
+                const float h = zz[(size_t)py * zw + px];
+                if (h < 0.0f) continue;
+                if (!m_kd[i] || m_ti[i] == TER_DESERT) continue;
+                ts.push_back(Tr{gx, gy, gy - (int)std::lround(h), (int)m_tr[both][sh][(off + t) * 3 + 2]});
+            }
+        }
+    std::sort(ts.begin(), ts.end(), [](const Tr &a, const Tr &b) { return a.gy < b.gy || (a.gy == b.gy && a.gx > b.gx); });
+    std::vector<uint8_t> mk((size_t)fw * fh, 0), sp, tp;
+    for (const Tr &t : ts) {
+        if (t.v < 0 || t.v > 15) continue;
+        for (size_t q = 0; q < m_ha[t.v].size(); q++) {
+            const int wx = t.gx + m_hx[t.v][q * 2], wy = t.by + m_hx[t.v][q * 2 + 1], px = wx - x, py = wy - y;
+            if (px < 0 || py < 0 || px >= fw || py >= fh) continue;
+            if (!vis(t.gx, t.gy, wx, wy)) continue;
+            const size_t di = (size_t)py * fw + px;
+            if (mk[di]) continue;
+            mk[di] = 1;
+            sp.push_back((uint8_t)px);
+            sp.push_back((uint8_t)(px >> 8));
+            sp.push_back((uint8_t)py);
+            sp.push_back((uint8_t)(py >> 8));
+            sp.push_back(m_ha[t.v][q]);
+        }
+        for (size_t q = 0; q < m_sc[t.v].size() / 4; q++) {
+            const int wx = t.gx + m_sx[t.v][q * 2], wy = t.by + m_sx[t.v][q * 2 + 1], px = wx - x, py = wy - y;
+            if (!m_sc[t.v][q * 4 + 3] || px < 0 || py < 0 || px >= fw || py >= fh) continue;
+            if (!vis(t.gx, t.gy, wx, wy)) continue;
+            tp.push_back((uint8_t)px);
+            tp.push_back((uint8_t)(px >> 8));
+            tp.push_back((uint8_t)py);
+            tp.push_back((uint8_t)(py >> 8));
+            tp.insert(tp.end(), &m_sc[t.v][q * 4], &m_sc[t.v][q * 4] + 4);
+        }
+    }
+    int n = 0;
+    for (size_t i = 0; i < sp.size(); i += 5) {
+        const int px = sp[i] | (sp[i + 1] << 8), py = sp[i + 2] | (sp[i + 3] << 8), a = sp[i + 4];
+        uint8_t *o = fr + ((size_t)py * fw + px) * 4;
+        for (int k = 0; k < 3; k++) o[k] = (uint8_t)((o[k] * (255 - a) + 127) / 255);
+        n++;
+    }
+    for (size_t i = 0; i < tp.size(); i += 8) {
+        const int px = tp[i] | (tp[i + 1] << 8), py = tp[i + 2] | (tp[i + 3] << 8), a = tp[i + 7];
+        uint8_t *o = fr + ((size_t)py * fw + px) * 4;
+        for (int k = 0; k < 3; k++) o[k] = (uint8_t)((o[k] * (255 - a) + tp[i + 4 + k] * a + 127) / 255);
+        n++;
+    }
     return n;
 }
 
