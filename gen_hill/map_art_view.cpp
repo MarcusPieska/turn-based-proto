@@ -9,8 +9,10 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <dirent.h>
 #include <fstream>
 #include <sstream>
+#include <sys/stat.h>
 
 #include "game_map_defs.h"
 #include "map_loader.h"
@@ -21,6 +23,10 @@ static const char *G_BANK[MapArt::N_BANK] = {"desert", "plains", "grassland", "b
 static const int G_TB[TERRAIN_N] = {0, 1, 2, 3, 4, 5, 6, 5, 6};
 static const char *G_LAND[MapArt::N_CL] = {"desert1", "plains2", "grassland3", "grassland4"};
 static const char *G_SHEET[MapArt::N_SH] = {"s1", "s2", "s4", "s2s1", "s4s2", "s4s1d"};
+static const char *G_FDIR = "/home/w/Projects/rts-proto/gen_decal/forest_place";
+static const char *G_FMIX[4] = {"pine", "broad", "mixlo", "mixhi"};
+static const int G_FQR[4] = {-1, -1, 1, 1};
+static const int G_FQC[4] = {-1, 1, 1, -1};
 static const int G_SN[MapArt::N_SH] = {4, 8, 16, 8, 16, 16};
 static const int G_DR[4] = {-1, 0, 1, 0};
 static const int G_DC[4] = {0, 1, 0, -1};
@@ -209,6 +215,11 @@ bool MapArt::load (const std::string &terr, const std::string &clim, const std::
         const size_t p = art.rfind("/art_noise/");
         const std::string hill = p == std::string::npos ? art : art.substr(0, p);
         tload(hill + "/sprite_trees/dense1");
+    }
+    {
+        const size_t sl = terr.rfind('/');
+        const std::string ov = sl == std::string::npos ? "overlay.ppm" : terr.substr(0, sl + 1) + "overlay.ppm";
+        if (!fload(ov)) return fail(m_err.empty() ? "forest" : m_err);
     }
     m_x0 = -m_h * U_DX;
     m_x1 = m_w * U_DX;
@@ -400,24 +411,34 @@ int MapArt::rnd (uint8_t *fr, int fw, int fh, int x, int y) const {
     }
     memcpy(fr, gb, (size_t)fw * fh * 4);
     m_art.gnd(gb, fw, gh);
-    for (int v = fdiv(y - A_FT, U_DY); v <= fdiv(y + fh + m_top, U_DY); v++)
-        for (int u = u1; u >= u0; u--) {
+    std::vector<uint8_t> mk((size_t)fw * fh, 0);
+    const int mg = m_top + m_fh + A_FT, ou0 = fdiv(x - mg, U_DX), ou1 = fdiv(x + fw + mg, U_DX);
+    for (int v = fdiv(y - mg, U_DY); v <= fdiv(y + fh + mg, U_DY); v++)
+        for (int u = ou0; u <= ou1; u++) {
             if (!at(u, v, r, c)) continue;
             const size_t i = (size_t)r * m_w + c;
-            const uint16_t ph = m_ph[i], pm = m_pm[i];
-            if (ph == P_NONE) continue;
             const int cx = u * U_DX - x, cy = v * U_DY - y;
-            if (pm != P_NONE && m_art.feet()) {
-                n += m_art.fuse(m_sh[pm >> 13], pm & 255, (pm >> 8) & 31, m_sh[ph >> 13], ph & 255, (ph >> 8) & 31,
-                    fr, fw, fh, cx - A_CW / 2, cy - A_FT / 2, r, c);
-                continue;
+            if (!m_kd[i]) n += fput(fr, fw, fh, r, c, cx, cy);
+            else if (m_kd[i] == 1 && m_ph[i] != P_NONE) {
+                const uint16_t ph = m_ph[i];
+                const ArtSheet &s = m_art.sheet(m_sh[ph >> 13], 1);
+                n += m_art.put(s, ph & 255, (ph >> 8) & 31, fr, fw, fh, cx - s.cw() / 2, cy - (s.hd() + A_FT / 2), r, c);
+                if (m_tok) n += tput(fr, fw, fh, x, y, r, c, mk);
             }
-            const uint16_t q = pm != P_NONE ? pm : ph;
-            const ArtSheet &s = m_art.sheet(m_sh[q >> 13], pm != P_NONE ? 0 : 1);
-            n += m_art.put(s, q & 255, (q >> 8) & 31, fr, fw, fh, cx - s.cw() / 2, cy - (s.hd() + A_FT / 2), r, c);
+            else if (m_kd[i] == 2 && m_ph[i] != P_NONE) {
+                const uint16_t ph = m_ph[i], pm = m_pm[i];
+                if (pm != P_NONE && m_art.feet())
+                    n += m_art.fuse(m_sh[pm >> 13], pm & 255, (pm >> 8) & 31, m_sh[ph >> 13], ph & 255, (ph >> 8) & 31,
+                        fr, fw, fh, cx - A_CW / 2, cy - A_FT / 2, r, c);
+                else {
+                    const uint16_t q = pm != P_NONE ? pm : ph;
+                    const ArtSheet &s = m_art.sheet(m_sh[q >> 13], pm != P_NONE ? 0 : 1);
+                    n += m_art.put(s, q & 255, (q >> 8) & 31, fr, fw, fh, cx - s.cw() / 2, cy - (s.hd() + A_FT / 2), r, c);
+                }
+                if (m_tok) n += tput(fr, fw, fh, x, y, r, c, mk);
+            }
         }
     m_art.gnd(nullptr, 0, 0);
-    if (m_tok) n += tput(fr, fw, fh, x, y, gh);
     return n;
 }
 
@@ -517,6 +538,243 @@ bool MapArt::tload (const std::string &dir) {
     return true;
 }
 
+static std::string newest_cfg (const std::string &dir) {
+    DIR *d = opendir(dir.c_str());
+    if (!d) return "";
+    std::string best;
+    time_t bt = 0;
+    while (dirent *e = readdir(d)) {
+        const std::string nm = e->d_name;
+        if (nm.size() < 10 || nm.compare(nm.size() - 10, 10, ".fplacecfg")) continue;
+        struct stat st;
+        if (stat((dir + "/" + nm).c_str(), &st)) continue;
+        if (best.empty() || st.st_mtime >= bt) best = nm.substr(0, nm.size() - 10), bt = st.st_mtime;
+    }
+    closedir(d);
+    return best;
+}
+
+static bool rd_kv (const std::string &path, std::string &sheet, std::string &seed, std::string &rank, int &n, int &cw,
+    int &ch) {
+    std::ifstream f(path);
+    std::string ln;
+    sheet.clear();
+    seed.clear();
+    rank.clear();
+    n = cw = ch = 0;
+    if (!f) return false;
+    while (std::getline(f, ln)) {
+        if (ln.compare(0, 7, "sheet==") == 0) sheet = ln.substr(7), n = std::atoi(ln.c_str() + 7);
+        else if (ln.compare(0, 6, "seed==") == 0) seed = ln.substr(6);
+        else if (ln.compare(0, 6, "rank==") == 0) rank = ln.substr(6);
+        else if (ln.compare(0, 8, "cell_w==") == 0) cw = std::atoi(ln.c_str() + 8);
+        else if (ln.compare(0, 8, "cell_h==") == 0) ch = std::atoi(ln.c_str() + 8);
+    }
+    return true;
+}
+
+bool MapArt::fload (const std::string &ov) {
+    int w = 0, h = 0;
+    std::vector<uint8_t> rgb;
+    if (!rd_ppm(ov, w, h, rgb) || w != m_w || h != m_h) return fail("overlay " + ov);
+    m_fo.assign((size_t)m_w * m_h, 0);
+    m_rv.assign((size_t)m_w * m_h, 0);
+    for (int r = 0; r < m_h; r++)
+        for (int c = 0; c < m_w; c++) {
+            const size_t i = (size_t)r * m_w + c;
+            const uint8_t *p = &rgb[i * 3];
+            if (m_kd[i] != 2 && p[0] == OV_FOREST[1] && p[1] == OV_FOREST[2] && p[2] == OV_FOREST[3]) m_fo[i] = 1;
+        }
+    const size_t sl = ov.rfind('/');
+    const std::string rp = sl == std::string::npos ? "rivers.ppm" : ov.substr(0, sl + 1) + "rivers.ppm";
+    if (rd_ppm(rp, w, h, rgb) && w == m_w && h == m_h)
+        for (size_t i = 0; i < m_rv.size(); i++)
+            if (rgb[i * 3] | rgb[i * 3 + 1] | rgb[i * 3 + 2]) m_rv[i] = 1;
+    const std::string cfg = newest_cfg(G_FDIR);
+    if (cfg.empty()) return fail("forest cfg");
+    std::string sh, sd, rk;
+    int n = 0, cw = 0, ch = 0, sn = 0, scw = 0, sch = 0;
+    std::string ign;
+    if (!rd_kv(std::string(G_FDIR) + "/" + cfg + ".fplacecfg", sh, sd, rk, n, cw, ch)) return fail("forest cfg " + cfg);
+    if (!rd_kv(std::string(G_FDIR) + "/sheets/" + cfg + "/sheets.cfg", ign, ign, ign, sn, scw, sch) || sn < 1 || scw < 1
+        || sch < 1)
+        return fail("forest sheets " + cfg);
+    m_fn = sn;
+    m_fw = scw;
+    m_fh = sch;
+    m_sd = sd.empty() ? 1 : std::max(1, std::atoi(sd.c_str()));
+    std::vector<int> ord;
+    for (size_t p = 0; p <= rk.size();) {
+        const size_t q = rk.find(',', p);
+        const std::string part = rk.substr(p, q == std::string::npos ? std::string::npos : q - p);
+        if (!part.empty()) {
+            const int sid = std::atoi(part.c_str());
+            if (sid >= 0 && sid < 16 && std::find(ord.begin(), ord.end(), sid) == ord.end()) ord.push_back(sid);
+        }
+        if (q == std::string::npos) break;
+        p = q + 1;
+    }
+    if (ord.empty()) return fail("forest rank " + cfg);
+    static const char *TAG[F_N] = {"main", "add00", "add01", "add02", "add03", "add04", "add05", "add06", "add07", "add08",
+        "add09", "add10", "add11", "add12", "add13", "add14", "add15", "cut00", "cut01", "cut02", "cut03", "cut04", "cut05",
+        "cut06", "cut07", "cut08", "cut09", "cut10", "cut11", "cut12", "cut13", "cut14", "cut15", "dent0", "dent1", "dent2",
+        "dent3", "bump0", "bump1", "bump2", "bump3"};
+    m_nr = (int)ord.size();
+    m_st.assign((size_t)m_nr * F_N * m_fn * m_fn, Stamp());
+    for (int s = 0; s < m_nr; s++) {
+        const int den = ord[s] / 4, mix = ord[s] % 4;
+        for (int t = 0; t < F_N; t++) {
+            char nm[512];
+            std::snprintf(nm, sizeof(nm), "%s/sheets/%s/d%d_%s_%s.png", G_FDIR, cfg.c_str(), den, G_FMIX[mix], TAG[t]);
+            int sw = 0, shh = 0;
+            std::vector<uint8_t> px;
+            if (!rd_png(nm, sw, shh, px)) return fail(std::string("forest ") + nm);
+            if (sw != m_fw * m_fn || shh != m_fh * m_fn) return fail(std::string("forest size ") + nm);
+            for (int rr = 0; rr < m_fn; rr++)
+                for (int cc = 0; cc < m_fn; cc++) {
+                    Stamp &st = m_st[(((size_t)s * F_N + t) * m_fn + rr) * m_fn + cc];
+                    for (int y = 0; y < m_fh; y++)
+                        for (int x = 0; x < m_fw; x++) {
+                            const uint8_t *p = &px[((size_t)(rr * m_fh + y) * sw + cc * m_fw + x) * 4];
+                            if (!p[3]) continue;
+                            st.m_xy.push_back((int16_t)x);
+                            st.m_xy.push_back((int16_t)y);
+                            st.m_px.insert(st.m_px.end(), p, p + 4);
+                        }
+                }
+        }
+    }
+    if (m_fh <= F_OY) return fail("forest stamp");
+    fprep();
+    return true;
+}
+
+int MapArt::fo (int r, int c) const {
+    if (r < 0 || c < 0 || r >= m_h || c >= m_w) return 0;
+    const size_t i = (size_t)r * m_w + c;
+    return m_kd[i] == 0 && m_fo[i] ? 1 : 0;
+}
+
+int MapArt::fslot (int r, int c) const {
+    if (r < 0 || c < 0 || r >= m_h || c >= m_w || m_nr < 1) return -1;
+    const size_t i = (size_t)r * m_w + c;
+    if (m_kd[i]) return -1;
+    int k = -1;
+    if (m_ti[i] == TER_BLACKSOIL) k = 0;
+    else if (m_ti[i] == TER_GRASSLANDS) k = 2;
+    else if (m_ti[i] == TER_PLAINS) k = 4;
+    if (k < 0) return -1;
+    if (m_rv[i] && k > 0) k--;
+    if (k >= m_nr) k = m_nr - 1;
+    return k;
+}
+
+int MapArt::fcut (int r, int c) const {
+    if (!fo(r, c)) return 0;
+    int b = 0;
+    if (!fo(r + G_DR[3], c + G_DC[3]) && !fo(r + G_DR[0], c + G_DC[0]) && !fo(r + G_FQR[0], c + G_FQC[0])) b |= 1;
+    if (!fo(r + G_DR[0], c + G_DC[0]) && !fo(r + G_DR[1], c + G_DC[1]) && !fo(r + G_FQR[1], c + G_FQC[1])) b |= 2;
+    if (!fo(r + G_DR[1], c + G_DC[1]) && !fo(r + G_DR[2], c + G_DC[2]) && !fo(r + G_FQR[2], c + G_FQC[2])) b |= 4;
+    if (!fo(r + G_DR[2], c + G_DC[2]) && !fo(r + G_DR[3], c + G_DC[3]) && !fo(r + G_FQR[3], c + G_FQC[3])) b |= 8;
+    return b;
+}
+
+int MapArt::fadd (int r, int c) const {
+    if (fo(r, c)) return 0;
+    int b = 0;
+    if (fo(r + G_DR[3], c + G_DC[3]) && fo(r + G_DR[0], c + G_DC[0])) b |= 1;
+    if (fo(r + G_DR[0], c + G_DC[0]) && fo(r + G_DR[1], c + G_DC[1])) b |= 2;
+    if (fo(r + G_DR[1], c + G_DC[1]) && fo(r + G_DR[2], c + G_DC[2])) b |= 4;
+    if (fo(r + G_DR[2], c + G_DC[2]) && fo(r + G_DR[3], c + G_DC[3])) b |= 8;
+    return b;
+}
+
+bool MapArt::fline (int r, int c, int side) const {
+    if (!fo(r, c)) return false;
+    const int d1 = (side + 1) & 3, d3 = (side + 3) & 3;
+    if (!fo(r + G_DR[d1], c + G_DC[d1]) || !fo(r + G_DR[d3], c + G_DC[d3])) return false;
+    if (fo(r + G_DR[side], c + G_DC[side])) return false;
+    if (fo(r + G_FQR[side], c + G_FQC[side]) || fo(r + G_FQR[d1], c + G_FQC[d1])) return false;
+    return true;
+}
+
+void MapArt::fprep () {
+    const size_t n = (size_t)m_w * m_h;
+    m_fk.assign(n, 0);
+    m_fs.assign(n, 0);
+    m_fa.assign(n, 0);
+    m_fb.assign(n, 0);
+    for (int r = 0; r < m_h; r++)
+        for (int c = 0; c < m_w; c++) {
+            const size_t i = (size_t)r * m_w + c;
+            const int slot = fslot(r, c);
+            if (slot < 0) continue;
+            m_fs[i] = (uint8_t)slot;
+            if (fo(r, c)) {
+                int ok[4], no = 0;
+                for (int d = 0; d < 4; d++)
+                    if (fline(r, c, d)) ok[no++] = d;
+                int dent = -1, bump = -1;
+                if (no) {
+                    const int hsh = 10007 + 1009 * r + 9176 * c + 131 * m_sd;
+                    if (no == 2) dent = ok[hsh & 1], bump = ok[1 - (hsh & 1)];
+                    else if (hsh & 1) dent = ok[0];
+                    else bump = ok[0];
+                }
+                m_fk[i] = 1;
+                m_fa[i] = dent >= 0 ? (uint8_t)(0x80 | dent) : (uint8_t)fcut(r, c);
+                if (bump >= 0) {
+                    const int nr = r + G_DR[bump], nc = c + G_DC[bump];
+                    if (nr >= 0 && nc >= 0 && nr < m_h && nc < m_w && !fo(nr, nc))
+                        m_fb[(size_t)nr * m_w + nc] |= (uint8_t)(1 << ((bump + 2) & 3));
+                }
+            }
+        }
+    for (int r = 0; r < m_h; r++)
+        for (int c = 0; c < m_w; c++) {
+            const size_t i = (size_t)r * m_w + c;
+            if (fo(r, c) || fslot(r, c) < 0) continue;
+            const int add = fadd(r, c);
+            if (!add && !m_fb[i]) continue;
+            m_fk[i] = 2;
+            m_fa[i] = (uint8_t)add;
+            m_fs[i] = (uint8_t)fslot(r, c);
+        }
+}
+
+int MapArt::fblit (uint8_t *fr, int fw, int fh, int slot, int tag, int r, int c, int cx, int cy) const {
+    if (slot < 0 || slot >= m_nr || tag < 0 || tag >= F_N || m_fn < 1) return 0;
+    const Stamp &st = m_st[(((size_t)slot * F_N + tag) * m_fn + (r % m_fn)) * m_fn + (c % m_fn)];
+    const int x0 = cx - m_fw / 2, y0 = cy - F_OY, np = (int)(st.m_px.size() / 4);
+    int n = 0;
+    for (int i = 0; i < np; i++) {
+        const int px = x0 + st.m_xy[i * 2], py = y0 + st.m_xy[i * 2 + 1];
+        if (px < 0 || py < 0 || px >= fw || py >= fh) continue;
+        const uint8_t *p = &st.m_px[i * 4];
+        uint8_t *o = fr + ((size_t)py * fw + px) * 4;
+        const int a = p[3], ia = 255 - a;
+        for (int k = 0; k < 3; k++) o[k] = (uint8_t)((o[k] * ia + p[k] * a + 127) / 255);
+        n++;
+    }
+    return n;
+}
+
+int MapArt::fput (uint8_t *fr, int fw, int fh, int r, int c, int cx, int cy) const {
+    if (m_fk.empty()) return 0;
+    const size_t i = (size_t)r * m_w + c;
+    if (!m_fk[i]) return 0;
+    const int slot = m_fs[i];
+    int n = 0;
+    if (m_fk[i] == 1) {
+        const int tag = (m_fa[i] & 0x80) ? 33 + (m_fa[i] & 3) : ((m_fa[i] & 15) ? 17 + (m_fa[i] & 15) : 0);
+        return fblit(fr, fw, fh, slot, tag, r, c, cx, cy);
+    }
+    for (int side = 0; side < 4; side++)
+        if (m_fb[i] & (1 << side)) n += fblit(fr, fw, fh, slot, 37 + side, r, c, cx, cy);
+    if (m_fa[i]) n += fblit(fr, fw, fh, slot, 1 + m_fa[i], r, c, cx, cy);
+    return n;
+}
+
 float MapArt::th (int r, int c, int x, int y) const {
     if (r < 0 || c < 0 || r >= m_h || c >= m_w || !m_art.feet()) return -1.0f;
     const size_t i = (size_t)r * m_w + c;
@@ -540,110 +798,56 @@ float MapArt::th (int r, int c, int x, int y) const {
     return m < 0.0f ? h : h + m;
 }
 
-int MapArt::tput (uint8_t *fr, int fw, int fh, int x, int y, int gh) const {
-    const int pad = 24, zx = x - pad, zy = y - m_top - pad, zw = fw + pad * 2, zh = gh + m_top + pad * 2;
-    std::vector<float> zz((size_t)zw * zh, -1.0f);
-    const int u0 = fdiv(zx - T_W - 8 * U_DX, U_DX), u1 = fdiv(zx + zw + T_W + 8 * U_DX, U_DX);
-    int r, c;
-    for (int v = fdiv(zy - T_H, U_DY); v <= fdiv(zy + zh + T_H, U_DY); v++)
-        for (int u = u0; u <= u1; u++) {
-            if (!at(u, v, r, c) || m_ph[(size_t)r * m_w + c] == P_NONE) continue;
-            const int cx = u * U_DX, cy = v * U_DY, x0 = cx - A_CW / 2, y0 = cy - A_FT / 2;
-            for (int fy = 0; fy < A_FT; fy++)
-                for (int fx = 0; fx < A_CW; fx++) {
-                    const int px = x0 + fx - zx, py = y0 + fy - zy;
-                    if (px < 0 || py < 0 || px >= zw || py >= zh) continue;
-                    const float h = th(r, c, fx, fy);
-                    if (h > zz[(size_t)py * zw + px]) zz[(size_t)py * zw + px] = h;
-                }
-        }
-    std::vector<float> sky((size_t)(zh + 1) * zw, 1.0e30f);
-    for (int col = 0; col < zw; col++) {
-        float below = 1.0e30f;
-        for (int row = zh - 1; row >= 0; row--) {
-            const float z = zz[(size_t)row * zw + col];
-            const float v = z >= 0.0f ? (float)(zy + row) - std::rint(z) : 1.0e30f;
-            if (v < below) below = v;
-            sky[(size_t)row * zw + col] = below;
-        }
-    }
-    auto vis = [&](int gx, int gy, int wx, int wy) {
-        const int col = wx - zx, row = gy - zy;
-        if (col < 0 || col >= zw) return true;
-        if (row < 0) return true;
-        int rr = col < gx - zx ? row : row + 1;
-        if (rr > zh) rr = zh;
-        return (float)wy < sky[(size_t)rr * zw + col];
-    };
+int MapArt::tput (uint8_t *fr, int fw, int fh, int x, int y, int r, int c, std::vector<uint8_t> &mk) const {
+    const size_t i = (size_t)r * m_w + c;
+    if (!m_kd[i] || m_ti[i] == TER_DESERT || m_ph[i] == P_NONE) return 0;
+    if (m_kd[i] == 1 && (m_fo.empty() || !m_fo[i])) return 0;
+    const int both = m_kd[i] == 2;
+    const uint16_t q = both && m_pm[i] != P_NONE ? m_pm[i] : m_ph[i];
+    const int sh = (int)(q >> 13), row = (int)(q & 255), col = (int)((q >> 8) & 31);
+    if (sh < 0 || sh >= N_SH || row >= m_tnr[both][sh] || col >= m_tnc[both][sh]) return 0;
+    const int cell = row * m_tnc[both][sh] + col, nt = m_tn[both][sh][cell];
+    if (nt <= 0) return 0;
+    const int cx = (c - r) * U_DX, cy = (c + r) * U_DY, x0 = cx - A_CW / 2, y0 = cy - A_FT / 2;
+    size_t off = 0;
+    for (int t = 0; t < cell; t++) off += m_tn[both][sh][t];
     struct Tr {
         int gx, gy, by, v;
     };
     std::vector<Tr> ts;
-    for (int v = fdiv(zy - T_H, U_DY); v <= fdiv(zy + zh + T_H, U_DY); v++)
-        for (int u = u0; u <= u1; u++) {
-            if (!at(u, v, r, c)) continue;
-            const size_t i = (size_t)r * m_w + c;
-            const uint16_t ph = m_ph[i], pm = m_pm[i];
-            if (ph == P_NONE) continue;
-            const int both = m_kd[i] == 2;
-            const uint16_t q = both && pm != P_NONE ? pm : ph;
-            const int sh = (int)(q >> 13), row = (int)(q & 255), col = (int)((q >> 8) & 31);
-            if (sh < 0 || sh >= N_SH || row >= m_tnr[both][sh] || col >= m_tnc[both][sh]) continue;
-            const int cell = row * m_tnc[both][sh] + col, n = m_tn[both][sh][cell];
-            if (n <= 0) continue;
-            const int cx = ((c - r) * U_DX), cy = ((c + r) * U_DY), x0 = cx - A_CW / 2, y0 = cy - A_FT / 2;
-            size_t off = 0;
-            for (int t = 0; t < cell; t++) off += m_tn[both][sh][t];
-            for (int t = 0; t < n; t++) {
-                const int gx = x0 + m_tr[both][sh][(off + t) * 3], gy = y0 + m_tr[both][sh][(off + t) * 3 + 1];
-                const int px = gx - zx, py = gy - zy;
-                if (px < 0 || py < 0 || px >= zw || py >= zh) continue;
-                const float h = zz[(size_t)py * zw + px];
-                if (h < 0.0f) continue;
-                if (!m_kd[i] || m_ti[i] == TER_DESERT) continue;
-                ts.push_back(Tr{gx, gy, gy - (int)std::lround(h), (int)m_tr[both][sh][(off + t) * 3 + 2]});
-            }
-        }
+    for (int t = 0; t < nt; t++) {
+        const int gx = x0 + m_tr[both][sh][(off + t) * 3], gy = y0 + m_tr[both][sh][(off + t) * 3 + 1];
+        const float h = th(r, c, gx - x0, gy - y0);
+        if (h < 0.0f) continue;
+        ts.push_back(Tr{gx, gy, gy - (int)std::lround(h), (int)m_tr[both][sh][(off + t) * 3 + 2]});
+    }
     std::sort(ts.begin(), ts.end(), [](const Tr &a, const Tr &b) { return a.gy < b.gy || (a.gy == b.gy && a.gx > b.gx); });
-    std::vector<uint8_t> mk((size_t)fw * fh, 0), sp, tp;
+    int n = 0;
     for (const Tr &t : ts) {
         if (t.v < 0 || t.v > 15) continue;
-        for (size_t q = 0; q < m_ha[t.v].size(); q++) {
-            const int wx = t.gx + m_hx[t.v][q * 2], wy = t.by + m_hx[t.v][q * 2 + 1], px = wx - x, py = wy - y;
+        for (size_t qn = 0; qn < m_ha[t.v].size(); qn++) {
+            const int wx = t.gx + m_hx[t.v][qn * 2], wy = t.by + m_hx[t.v][qn * 2 + 1], px = wx - x, py = wy - y;
             if (px < 0 || py < 0 || px >= fw || py >= fh) continue;
-            if (!vis(t.gx, t.gy, wx, wy)) continue;
             const size_t di = (size_t)py * fw + px;
             if (mk[di]) continue;
             mk[di] = 1;
-            sp.push_back((uint8_t)px);
-            sp.push_back((uint8_t)(px >> 8));
-            sp.push_back((uint8_t)py);
-            sp.push_back((uint8_t)(py >> 8));
-            sp.push_back(m_ha[t.v][q]);
-        }
-        for (size_t q = 0; q < m_sc[t.v].size() / 4; q++) {
-            const int wx = t.gx + m_sx[t.v][q * 2], wy = t.by + m_sx[t.v][q * 2 + 1], px = wx - x, py = wy - y;
-            if (!m_sc[t.v][q * 4 + 3] || px < 0 || py < 0 || px >= fw || py >= fh) continue;
-            if (!vis(t.gx, t.gy, wx, wy)) continue;
-            tp.push_back((uint8_t)px);
-            tp.push_back((uint8_t)(px >> 8));
-            tp.push_back((uint8_t)py);
-            tp.push_back((uint8_t)(py >> 8));
-            tp.insert(tp.end(), &m_sc[t.v][q * 4], &m_sc[t.v][q * 4] + 4);
+            uint8_t *o = fr + di * 4;
+            const int a = m_ha[t.v][qn];
+            for (int k = 0; k < 3; k++) o[k] = (uint8_t)((o[k] * (255 - a) + 127) / 255);
+            n++;
         }
     }
-    int n = 0;
-    for (size_t i = 0; i < sp.size(); i += 5) {
-        const int px = sp[i] | (sp[i + 1] << 8), py = sp[i + 2] | (sp[i + 3] << 8), a = sp[i + 4];
-        uint8_t *o = fr + ((size_t)py * fw + px) * 4;
-        for (int k = 0; k < 3; k++) o[k] = (uint8_t)((o[k] * (255 - a) + 127) / 255);
-        n++;
-    }
-    for (size_t i = 0; i < tp.size(); i += 8) {
-        const int px = tp[i] | (tp[i + 1] << 8), py = tp[i + 2] | (tp[i + 3] << 8), a = tp[i + 7];
-        uint8_t *o = fr + ((size_t)py * fw + px) * 4;
-        for (int k = 0; k < 3; k++) o[k] = (uint8_t)((o[k] * (255 - a) + tp[i + 4 + k] * a + 127) / 255);
-        n++;
+    for (const Tr &t : ts) {
+        if (t.v < 0 || t.v > 15) continue;
+        for (size_t qn = 0; qn < m_sc[t.v].size() / 4; qn++) {
+            const int wx = t.gx + m_sx[t.v][qn * 2], wy = t.by + m_sx[t.v][qn * 2 + 1], px = wx - x, py = wy - y;
+            if (!m_sc[t.v][qn * 4 + 3] || px < 0 || py < 0 || px >= fw || py >= fh) continue;
+            uint8_t *o = fr + ((size_t)py * fw + px) * 4;
+            const uint8_t *p = &m_sc[t.v][qn * 4];
+            const int a = p[3];
+            for (int k = 0; k < 3; k++) o[k] = (uint8_t)((o[k] * (255 - a) + p[k] * a + 127) / 255);
+            n++;
+        }
     }
     return n;
 }

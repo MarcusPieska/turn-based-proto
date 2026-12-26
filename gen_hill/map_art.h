@@ -29,10 +29,13 @@
 // frame, and the sprites take their colour from it, each pixel from the ground it was lifted off. The frame is RGBA, its
 // top-left at world (x, y), and only tiles that reach into it are drawn. draw() fills the frame from m_pn, fully rendered
 // C_W x C_H panes on a world-aligned grid, each made by rnd() the first time it reaches into the window and dropped once
-// it leaves; dirty(r, c) drops the panes that tile's ground, sprite or blend can touch, for later map changes. Trees
-// come from the pre-culled hill and hill+mountain root sheets, packed on the same cells as the height sheets; each pane
-// looks a tile up with the same pick key as its height sprite, builds vis lists of the still visible sprite and shadow
-// pixels, then draws those lists. Desert tiles take no trees; every other hill and mountain does.
+// it leaves; dirty(r, c) drops the panes that tile's ground, sprite or blend can touch, for later map changes. After the
+// ground, rnd() walks tiles back to front in screen order. A flat forest tile takes a stamp from the newest forest
+// placement sheets, picked by the config rank: black soil, grassland and plains start at order 1, 3 and 5, and a river
+// moves one step toward the top, clamped to the ordered sheets. Flat forest edges cut corners, dent open line sides and
+// bump or add onto the touching flat non-forest tile. A hill or mountain tile draws its height sprite, then its trees
+// from the pre-culled root sheets packed on the same cells as the height sheets, using the same pick key as that sprite.
+// Hill trees follow the overlay forest marks; mountains keep trees on every non-desert tile. Desert tiles take no trees.
 
 class MapArt {
 public:
@@ -51,6 +54,8 @@ public:
     static const int B_JW = 1;                                                      // blender: mk8 per junction
     static const int C_W = 800;                                                     // cache pane width, px
     static const int C_H = 400;                                                     // cache pane height, px
+    static const int F_N = 41;                                                      // forest sheets loaded for one rank slot
+    static const int F_OY = 53;                                                     // forest stamp diamond centre y
 
     bool load (const std::string &terr, const std::string &clim, const std::string &dat, const std::string &art,
         const std::string &mate, const std::string &tex, const std::string &bld, int bm = B_TW);
@@ -87,6 +92,11 @@ private:
     struct Pane {
         std::vector<uint8_t> m_px;                                                  // rendered rgba, C_W * C_H
         int m_fr = 0;                                                               // last frame drawn
+    };
+
+    struct Stamp {
+        std::vector<int16_t> m_xy;                                                  // opaque pixel dx, dy from stamp origin
+        std::vector<uint8_t> m_px;                                                  // opaque pixel rgba
     };
 
     int m_w = 0;                                                                    // map cols
@@ -126,6 +136,18 @@ private:
     std::vector<uint8_t> m_sc[16];                                                  // tree sprite rgba
     std::vector<int16_t> m_hx[16];                                                  // shadow dx, dy
     std::vector<uint8_t> m_ha[16];                                                  // shadow alpha
+    std::vector<uint8_t> m_fo;                                                      // 1 if overlay forest on flat or hill
+    std::vector<uint8_t> m_rv;                                                      // 1 if the tile has a river
+    int m_fw = 0;                                                                   // forest stamp width
+    int m_fh = 0;                                                                   // forest stamp height
+    int m_fn = 0;                                                                   // forest sheet cells on a side
+    int m_nr = 0;                                                                   // ordered forest sheets loaded
+    int m_sd = 1;                                                                   // forest placement seed
+    std::vector<Stamp> m_st;                                                        // packed forest cells, rank x sheet x cell
+    std::vector<uint8_t> m_fk;                                                      // 0 none, 1 forest stamp, 2 edge stamp
+    std::vector<uint8_t> m_fs;                                                      // ordered rank slot per tile
+    std::vector<uint8_t> m_fa;                                                      // forest cut or dent, or edge add mask
+    std::vector<uint8_t> m_fb;                                                      // edge bump mask
 
     bool fail (const std::string &e);
     bool bank (const std::string &path, Bank &b);
@@ -144,8 +166,17 @@ private:
     void tile (uint8_t *fr, int fw, int fh, int x, int y, const uint8_t *px, const uint8_t *rn) const;
     int rnd (uint8_t *fr, int fw, int fh, int x, int y) const;
     bool tload (const std::string &dir);
+    bool fload (const std::string &ov);
+    int fo (int r, int c) const;
+    int fslot (int r, int c) const;
+    int fcut (int r, int c) const;
+    int fadd (int r, int c) const;
+    bool fline (int r, int c, int side) const;
+    void fprep ();
+    int fput (uint8_t *fr, int fw, int fh, int r, int c, int cx, int cy) const;
+    int fblit (uint8_t *fr, int fw, int fh, int slot, int tag, int r, int c, int cx, int cy) const;
     float th (int r, int c, int x, int y) const;
-    int tput (uint8_t *fr, int fw, int fh, int x, int y, int gh) const;
+    int tput (uint8_t *fr, int fw, int fh, int x, int y, int r, int c, std::vector<uint8_t> &mk) const;
 };
 
 #endif // MAP_ART_H
