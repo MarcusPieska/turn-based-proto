@@ -1,5 +1,5 @@
 #================================================================================================================================#
-#=> - Tree placements on height-sheet cells: one live cell per height inventory line, as hill, mountain or both -
+#=> - Tree placements on height-sheet cells: hill and mountain each have a density line, and hills scale the tree count -
 #================================================================================================================================#
 
 import os
@@ -126,7 +126,10 @@ class TreeView(MtnMix):
         self.m_sd = 0
         self.m_ln = tree_lib.get_active()
         self.m_lp = tree_lib.load_line(self.m_ln)
+        self.m_hn = tree_lib.hill.get_active()
+        self.m_hp = tree_lib.hill.load_line(self.m_hn)
         self.m_cwin = None
+        self.m_cw_h = False
         self.m_cimg = None
         self.m_bins = (None, None)
         self.m_gnd = {}
@@ -204,8 +207,13 @@ class TreeView(MtnMix):
         tk.Button(top, text="Sheet", width=7, command=self.on_sheet).pack(side=tk.LEFT, padx=2)
         self.m_cnt = tk.IntVar(value=T_DEF)
         tk.Scale(
-            bot, from_=0, to=T_MAX, orient=tk.HORIZONTAL, length=320, variable=self.m_cnt,
+            bot, from_=0, to=T_MAX, orient=tk.HORIZONTAL, length=240, variable=self.m_cnt,
             label="Trees per tile cell", command=lambda _v: self.redraw(False)).pack(
+            side=tk.LEFT, padx=4)
+        self.m_hf = tk.DoubleVar(value=1.0)
+        tk.Scale(
+            bot, from_=0.0, to=4.0, resolution=0.1, orient=tk.HORIZONTAL, length=180, variable=self.m_hf,
+            label="Hill tree factor", command=lambda _v: self.redraw(False)).pack(
             side=tk.LEFT, padx=4)
         self.m_l = tk.Label(bot, text="", anchor=tk.W)
         self.m_l.pack(side=tk.LEFT, padx=8)
@@ -265,6 +273,9 @@ class TreeView(MtnMix):
     def on_kind (self):
         self.m_kd = (self.m_kd + 1) % len(KIND_TXT)
         self.m_bkd.config(text=KIND_TXT[self.m_kd])
+        if self.m_cwin is not None and self.m_cwin.alive():
+            self.m_cwin.m_win.destroy()
+            self.m_cwin = None
         self.redraw(True)
 
     def on_flat (self):
@@ -389,8 +400,9 @@ class TreeView(MtnMix):
                         f.write("cull==1\n")
                         f.write("mix==%s\n" % (self.m_save_v.get() or "ex-02-add"))
                         f.write("cnt==%d\n" % int(self.m_cnt.get()))
+                        f.write("hfac==%.1f\n" % float(self.m_hf.get()))
                         f.write("seed==%d\n" % self.m_sd)
-                        f.write("line==%s\n" % self.m_ln)
+                        f.write("line==%s\n" % (self.m_hn if kind == K_HILL else self.m_ln))
                         f.write("add==%d\n" % add)
                     with open(os.path.join(d, "sheet.inv"), "w", encoding="utf-8") as f:
                         f.write("# (xs, ys) : (xm, ym) : NSEW : exotic\n")
@@ -443,20 +455,45 @@ class TreeView(MtnMix):
             self.m_bx.config(state=tk.NORMAL)
 
     def on_line (self):
+        hill = self.m_kd == K_HILL
         if self.m_cwin is not None and self.m_cwin.alive():
-            self.m_cwin.m_win.lift()
-            return
+            if self.m_cw_h == hill:
+                self.m_cwin.m_win.lift()
+                return
+            self.m_cwin.m_win.destroy()
+        self.m_cw_h = hill
+        store = tree_lib.hill if hill else tree_lib
+        name = self.m_hn if hill else self.m_ln
         self.m_cwin = CurveWin(
-            self, self.m_ln, self.on_line_done, store=tree_lib, paint=self.paint_bg, edit=self.on_line_edit)
+            self, name, self.on_line_done, store=store, paint=self.paint_bg, edit=self.on_line_edit)
 
     def on_line_done (self, name):
-        self.m_ln = name
-        self.m_lp = tree_lib.load_line(name)
+        if self.m_cw_h:
+            self.m_hn = name
+            self.m_hp = tree_lib.hill.load_line(name)
+        else:
+            self.m_ln = name
+            self.m_lp = tree_lib.load_line(name)
         self.redraw(False)
 
     def on_line_edit (self, pts):
-        self.m_lp = pts
+        if self.m_cw_h:
+            self.m_hp = pts
+        else:
+            self.m_lp = pts
         self.redraw(False)
+
+    def line_pts (self):
+        return self.m_hp if self.m_kd == K_HILL else self.m_lp
+
+    def line_name (self):
+        return self.m_hn if self.m_kd == K_HILL else self.m_ln
+
+    def tree_n (self):
+        n = int(self.m_cnt.get())
+        if self.m_kd == K_HILL:
+            n = int(round(n * float(self.m_hf.get())))
+        return n
 
     def state (self):
         cells = []
@@ -465,8 +502,10 @@ class TreeView(MtnMix):
             cells.append({"nb": nb, "trees": [[gx, gy, round(h, 3), v] for gx, gy, h, v in self.plant(k, nb)]})
         return {
             "mix": self.m_save_v.get(), "g": self.m_g, "kind": self.m_kd, "add": int(self.m_add.get()),
-            "cnt": int(self.m_cnt.get()), "seed": self.m_sd, "line": self.m_ln,
-            "pts": [[float(x), float(y)] for x, y in self.m_lp], "b0": TX["b0"], "b1": TX["b1"],
+            "cnt": int(self.m_cnt.get()), "hfac": float(self.m_hf.get()), "seed": self.m_sd, "line": self.m_ln,
+            "pts": [[float(x), float(y)] for x, y in self.m_lp],
+            "hline": self.m_hn, "hpts": [[float(x), float(y)] for x, y in self.m_hp],
+            "b0": TX["b0"], "b1": TX["b1"],
             "s0": TX["s0"], "s1": TX["s1"], "cells": cells}
 
     def on_save_cfg (self):
@@ -499,9 +538,14 @@ class TreeView(MtnMix):
             self.m_add.set(1 if int(d["add"]) else 0)
             self.m_badd.config(text="Add" if self.m_add.get() else "Max")
             self.m_cnt.set(int(d["cnt"]))
+            if "hfac" in d:
+                self.m_hf.set(float(d["hfac"]))
             self.m_sd = int(d["seed"])
             self.m_ln = str(d["line"])
             self.m_lp = tree_lib.clamp_pts([(float(x), float(y)) for x, y in d["pts"]])
+            if "hline" in d and "hpts" in d:
+                self.m_hn = str(d["hline"])
+                self.m_hp = tree_lib.clamp_pts([(float(x), float(y)) for x, y in d["hpts"]])
             self.m_k, self.m_mi = 0, -1
             now = self.state()["cells"]
             bad = sum(1 for k, c in enumerate(d["cells"]) if c["trees"] != now[k]["trees"])
@@ -523,8 +567,8 @@ class TreeView(MtnMix):
         self.m_xy = (None, 0.0)
 
     def xy_mb (self):
-        key = (self.m_save_v.get(), self.m_kd, int(self.m_add.get()), int(self.m_cnt.get()), self.m_sd,
-            tuple(map(tuple, self.m_lp)), TX["b0"], TX["b1"], TX["s0"], TX["s1"])
+        key = (self.m_save_v.get(), self.m_kd, int(self.m_add.get()), self.tree_n(), self.m_sd,
+            tuple(map(tuple, self.line_pts())), TX["b0"], TX["b1"], TX["s0"], TX["s1"])
         if self.m_xy[0] == key:
             return self.m_xy[1]
         g0, k0, tot = self.m_g, self.m_k, 0
@@ -538,8 +582,8 @@ class TreeView(MtnMix):
         return self.m_xy[1]
 
     def list_mb (self):
-        key = (self.m_save_v.get(), self.m_kd, int(self.m_add.get()), int(self.m_cnt.get()), self.m_sd,
-            tuple(map(tuple, self.m_lp)), TX["b0"], TX["b1"], TX["s0"], TX["s1"], int(self.m_sh.get()))
+        key = (self.m_save_v.get(), self.m_kd, int(self.m_add.get()), self.tree_n(), self.m_sd,
+            tuple(map(tuple, self.line_pts())), TX["b0"], TX["b1"], TX["s0"], TX["s1"], int(self.m_sh.get()))
         if self.m_mb[0] == key:
             return self.m_mb[1]
         pb, g0, k0 = self.bank_use(), self.m_g, self.m_k
@@ -602,6 +646,8 @@ class TreeView(MtnMix):
 
     def hmax (self):
         hill, add, mx = self.m_peaks
+        if self.m_kd == K_HILL:
+            return max(hill, 1e-6)
         return max(add if self.m_add.get() else mx, 1e-6)
 
     def ground (self, k, nb):
@@ -655,9 +701,9 @@ class TreeView(MtnMix):
         ys, xs = np.nonzero(zz >= 0.0)
         if not len(xs):
             return []
-        px, py = zip(*tree_lib.clamp_pts(self.m_lp))
+        px, py = zip(*tree_lib.clamp_pts(self.line_pts()))
         w = np.interp(np.clip(zz[ys, xs] / self.hmax(), 0.0, 1.0), px, py)
-        n = min(int(self.m_cnt.get()) * self.m_g * self.m_g, int(np.count_nonzero(w)))
+        n = min(self.tree_n() * self.m_g * self.m_g, int(np.count_nonzero(w)))
         if n <= 0:
             return []
         rng = np.random.default_rng((self.m_sd, self.m_g, k, nb))
@@ -671,9 +717,9 @@ class TreeView(MtnMix):
         ys, xs = np.nonzero(zz >= 0.0)
         if not len(xs):
             return []
-        px, py = zip(*tree_lib.clamp_pts(self.m_lp))
+        px, py = zip(*tree_lib.clamp_pts(self.line_pts()))
         w = np.interp(np.clip(zz[ys, xs] / self.hmax(), 0.0, 1.0), px, py)
-        n = min(int(self.m_cnt.get()), int(np.count_nonzero(w)))
+        n = min(self.tree_n(), int(np.count_nonzero(w)))
         if n <= 0:
             return []
         rng = np.random.default_rng((self.m_sd, SHEETS.index(key[0]), int(key[1]), int(key[2])))
@@ -1246,7 +1292,7 @@ class TreeView(MtnMix):
         on = int(np.count_nonzero(self.ground(self.m_k, nb)[0] >= 0.0))
         self.m_l.config(text="s%d  cell %d  %s  mates %s of %s  trees %d (%d seen)  ground px %d  line %s" % (
             self.m_g, self.m_k + 1, KIND_TXT[self.m_kd].lower(), mates(nb), mates(self.allow()), self.m_nt, self.m_nv, on,
-            self.m_ln))
+            self.line_name()))
         self.show_tm(self.m_bt)
         if recenter:
             self.m_panx = (CAN_W - self.m_view.shape[1]) // 2

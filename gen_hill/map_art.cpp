@@ -3,6 +3,7 @@
 //================================================================================================================================
 
 #include <SDL2/SDL.h>
+#include <SDL2/SDL_image.h>
 
 #include <algorithm>
 #include <chrono>
@@ -48,15 +49,40 @@ static void go_mini (const MapArt &m, int w, int h, int mx, int my, const SDL_Re
     clamp(m, w, h, x, y);
 }
 
+static int last_pos (int &x, int &y, int &w, int &h) {
+    FILE *f = std::fopen(G_POS, "r");
+    int a = 0, b = 0, c = 0, d = 0, n = 0;
+    if (!f) return 0;
+    while (std::fscanf(f, "%d %d %d %d %*d %*d", &a, &b, &c, &d) == 4) n++;
+    std::fclose(f);
+    if (!n || c < 1 || d < 1) return 0;
+    x = a;
+    y = b;
+    w = c;
+    h = d;
+    return 1;
+}
+
+static int save_png (const char *path, const uint8_t *fr, int w, int h) {
+    SDL_Surface *s = SDL_CreateRGBSurfaceWithFormat(0, w, h, 32, SDL_PIXELFORMAT_RGBA32);
+    if (!s) return 0;
+    for (int y = 0; y < h; y++) memcpy((uint8_t *)s->pixels + (size_t)y * s->pitch, fr + (size_t)y * w * 4, (size_t)w * 4);
+    const int ok = IMG_SavePNG(s, path) == 0;
+    SDL_FreeSurface(s);
+    return ok;
+}
+
 //================================================================================================================================
 //=> - Main -
 //================================================================================================================================
 
 int main (int argc, char **argv) {
-    int bm = MapArt::B_TW;
+    int bm = MapArt::B_TW, bk = 0, sn = 0;
     std::vector<const char *> ar;
     for (int i = 1; i < argc; i++) {
         if (!std::strcmp(argv[i], "tw") || !std::strcmp(argv[i], "jw")) bm = argv[i][0] == 'j' ? MapArt::B_JW : MapArt::B_TW;
+        else if (!std::strcmp(argv[i], "bench")) bk = 1;
+        else if (!std::strcmp(argv[i], "snap")) sn = 1;
         else ar.push_back(argv[i]);
     }
     const char *art = ar.size() > 0 ? ar[0] : G_ART;
@@ -72,6 +98,27 @@ int main (int argc, char **argv) {
     const char *bn = m.bm() == MapArt::B_JW ? "mk8 jw" : "mk8 tw";
     const double lm = std::chrono::duration<double, std::milli>(t1 - t0).count();
     std::printf("map %dx%d loaded in %.0f ms, blend %s, trees %s\n", m.cols(), m.rows(), lm, bn, m.trees() ? "on" : "off");
+    if (bk) {
+        m.bench();
+        return 0;
+    }
+    if (sn) {
+        int x = 0, y = 0, w = W_W, h = W_H;
+        if (!last_pos(x, y, w, h)) {
+            std::fprintf(stderr, "snap: no position in %s\n", G_POS);
+            return 1;
+        }
+        clamp(m, w, h, x, y);
+        std::vector<uint8_t> fr((size_t)w * h * 4);
+        m.draw(fr.data(), w, h, x, y);
+        const char *out = "/home/w/Projects/map_art_snap.png";
+        if (!save_png(out, fr.data(), w, h)) {
+            std::fprintf(stderr, "snap failed: %s\n", IMG_GetError());
+            return 1;
+        }
+        std::printf("snap %d,%d %dx%d -> %s\n", x, y, w, h, out);
+        return 0;
+    }
     if (SDL_Init(SDL_INIT_VIDEO) != 0) {
         std::fprintf(stderr, "SDL_Init: %s\n", SDL_GetError());
         return 1;
@@ -100,7 +147,7 @@ int main (int argc, char **argv) {
         SDL_Event e;
         while (SDL_PollEvent(&e)) {
             if (e.type == SDL_QUIT || (e.type == SDL_KEYDOWN && e.key.keysym.sym == SDLK_ESCAPE)) run = false;
-            if (e.type == SDL_KEYDOWN && e.key.keysym.sym == SDLK_r && !e.key.repeat) {
+            if (e.type == SDL_KEYDOWN && e.key.keysym.sym == SDLK_r && !e.key.repeat && !(e.key.keysym.mod & KMOD_CTRL)) {
                 m.rc(!m.rc());
                 dirty = true;
             }
@@ -115,7 +162,7 @@ int main (int argc, char **argv) {
                 m.bl(!m.bl());
                 dirty = true;
             }
-            if (e.type == SDL_KEYDOWN && e.key.keysym.sym == SDLK_f && !e.key.repeat) {
+            if (e.type == SDL_KEYDOWN && e.key.keysym.sym == SDLK_f && !e.key.repeat && !(e.key.keysym.mod & KMOD_CTRL)) {
                 const bool fs = (SDL_GetWindowFlags(wnd) & SDL_WINDOW_FULLSCREEN_DESKTOP) != 0;
                 SDL_SetWindowFullscreen(wnd, fs ? 0 : SDL_WINDOW_FULLSCREEN_DESKTOP);
             }
@@ -139,6 +186,19 @@ int main (int argc, char **argv) {
                 drag = true;
                 go_mini(m, w, h, e.button.x, e.button.y, mr, x, y);
                 dirty = true;
+            }
+            if (e.type == SDL_MOUSEBUTTONDOWN && e.button.button == SDL_BUTTON_LEFT && !on_mini(e.button.x, e.button.y, mr)) {
+                const Uint8 *ks = SDL_GetKeyboardState(nullptr);
+                const int ct = (ks[SDL_SCANCODE_LCTRL] || ks[SDL_SCANCODE_RCTRL]) ? 1 : 0;
+                const int rk = ks[SDL_SCANCODE_R] ? 1 : 0, fk = ks[SDL_SCANCODE_F] ? 1 : 0;
+                if (ct && (rk || fk)) {
+                    int tr = 0, tc = 0;
+                    if (!m.hit(e.button.x + x, e.button.y + y, tr, tc)) std::printf("no tile\n");
+                    else if (rk) m.tell(tr, tc);
+                    else if (m.wood(tr, tc) < 0) std::printf("forest %d,%d unchanged\n", tr, tc);
+                    else dirty = true;
+                    std::fflush(stdout);
+                }
             }
             if (e.type == SDL_MOUSEBUTTONUP && e.button.button == SDL_BUTTON_LEFT) drag = false;
             if (e.type == SDL_MOUSEMOTION && drag && on_mini(e.motion.x, e.motion.y, mr)) {

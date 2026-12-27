@@ -6,7 +6,9 @@
 #include <SDL2/SDL_image.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <dirent.h>
@@ -221,6 +223,7 @@ bool MapArt::load (const std::string &terr, const std::string &clim, const std::
         const std::string ov = sl == std::string::npos ? "overlay.ppm" : terr.substr(0, sl + 1) + "overlay.ppm";
         if (!fload(ov)) return fail(m_err.empty() ? "forest" : m_err);
     }
+    if (!rload()) return fail(m_err.empty() ? "river" : m_err);
     m_x0 = -m_h * U_DX;
     m_x1 = m_w * U_DX;
     m_y0 = -m_top;
@@ -337,6 +340,47 @@ bool MapArt::at (int u, int v, int &r, int &c) const {
     return r >= 0 && c >= 0 && r < m_h && c < m_w;
 }
 
+bool MapArt::hit (int wx, int wy, int &r, int &c) const {
+    int br = -1, bc = -1, bv = -1;
+    const int u0 = fdiv(wx - A_CW, U_DX) - 1, u1 = fdiv(wx + A_CW, U_DX) + 1;
+    const int v0 = fdiv(wy - A_FT, U_DY) - 1, v1 = fdiv(wy + m_top + A_FT, U_DY) + 1;
+    for (int v = v0; v <= v1; v++)
+        for (int u = u0; u <= u1; u++) {
+            int rr = 0, cc = 0;
+            if (!at(u, v, rr, cc) || !m_kd[(size_t)rr * m_w + cc]) continue;
+            const int cx = (cc - rr) * U_DX, cy = (cc + rr) * U_DY, px = wx - (cx - A_CW / 2);
+            if (px < 0 || px >= A_CW) continue;
+            for (int py = 0; py < A_FT; py++) {
+                const float h = th(rr, cc, px, py);
+                if (h < 0.0f) continue;
+                const int sy = cy - A_FT / 2 + py - (int)std::lround(h);
+                if (sy < wy - 1 || sy > wy + 1) continue;
+                if (v > bv) br = rr, bc = cc, bv = v;
+                break;
+            }
+        }
+    if (br >= 0) {
+        r = br;
+        c = bc;
+        return true;
+    }
+    double bd = 1e9;
+    const double fu = wx / (double)U_DX, fv = wy / (double)U_DY;
+    const int gr = (int)std::floor((fv - fu) * 0.5 + 0.5), gc = (int)std::floor((fv + fu) * 0.5 + 0.5);
+    for (int rr = gr - 2; rr <= gr + 2; rr++)
+        for (int cc = gc - 2; cc <= gc + 2; cc++) {
+            if (rr < 0 || cc < 0 || rr >= m_h || cc >= m_w) continue;
+            const double dx = wx + 0.5 - (cc - rr) * U_DX, dy = wy + 0.5 - (cc + rr) * U_DY;
+            if (std::fabs(dx) / 50.0 + std::fabs(dy) / 25.0 > 1.0) continue;
+            const double d = dx * dx + dy * dy;
+            if (d < bd) bd = d, br = rr, bc = cc;
+        }
+    if (br < 0) return false;
+    r = br;
+    c = bc;
+    return true;
+}
+
 void MapArt::flat (uint8_t *fr, int fw, int fh, int x, int y, int r, int c) const {
     const Bank &b = m_bk[G_TB[m_ti[(size_t)r * m_w + c]]];
     const int sr = r - c, it = modp((r + c - (sr & 1)) / 2, b.m_rows) * b.m_cols + modp(sr, b.m_cols);
@@ -395,6 +439,7 @@ void MapArt::bl (bool on) {
 }
 
 int MapArt::rnd (uint8_t *fr, int fw, int fh, int x, int y) const {
+    const auto g0 = m_bt ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point();
     if (m_art.pairs() > (size_t)A_CAP) m_art.drop();
     const int gh = fh + m_top + A_FT;
     m_gb.resize((size_t)fw * gh * 4);
@@ -411,13 +456,19 @@ int MapArt::rnd (uint8_t *fr, int fw, int fh, int x, int y) const {
     }
     memcpy(fr, gb, (size_t)fw * fh * 4);
     m_art.gnd(gb, fw, gh);
+    if (m_bt) m_bms[0] += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - g0).count();
     std::vector<uint8_t> mk((size_t)fw * fh, 0);
-    const int mg = m_top + m_fh + A_FT, ou0 = fdiv(x - mg, U_DX), ou1 = fdiv(x + fw + mg, U_DX);
-    for (int v = fdiv(y - mg, U_DY); v <= fdiv(y + fh + mg, U_DY); v++)
+    const int mg = std::max(m_top + m_fh + A_FT, m_rok ? m_rw + m_rh : 0);
+    const int ou0 = fdiv(x - mg, U_DX), ou1 = fdiv(x + fw + mg, U_DX);
+    const int v0 = fdiv(y - mg, U_DY), v1 = fdiv(y + fh + mg, U_DY);
+    const int up = std::max(F_OY, m_top), delay = m_rok ? (m_rrad + up + U_DY - 1) / U_DY : 0;
+    if (m_rok) m_rhv.clear();
+    for (int v = v0; v <= v1; v++) {
         for (int u = ou0; u <= ou1; u++) {
             if (!at(u, v, r, c)) continue;
             const size_t i = (size_t)r * m_w + c;
             const int cx = u * U_DX - x, cy = v * U_DY - y;
+            const auto t0 = m_bt ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point();
             if (!m_kd[i]) n += fput(fr, fw, fh, r, c, cx, cy);
             else if (m_kd[i] == 1 && m_ph[i] != P_NONE) {
                 const uint16_t ph = m_ph[i];
@@ -437,7 +488,33 @@ int MapArt::rnd (uint8_t *fr, int fw, int fh, int x, int y) const {
                 }
                 if (m_tok) n += tput(fr, fw, fh, x, y, r, c, mk);
             }
+            if (m_bt) {
+                int k = 1;
+                if (!m_kd[i]) k = !m_fk.empty() && m_fk[i] == 1 ? 2 : (!m_fk.empty() && m_fk[i] == 2 ? 3 : 1);
+                else if (m_kd[i] == 1) {
+                    const int cut = !m_fk.empty() && m_fk[i] == 1 && (m_fa[i] & 0x8f);
+                    k = (!m_fk.empty() && m_fk[i] == 2) || cut ? 6 : (m_fo[i] ? 5 : 4);
+                }
+                else k = (m_ti[i] == TER_DESERT) ? 7 : 8;
+                m_bms[k] += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+                m_bn[k]++;
+            }
         }
+        if (m_rok) {
+            const int rv = v - delay;
+            for (int u = ou0; u <= ou1; u++) {
+                if (!at(u, rv, r, c)) continue;
+                n += rput(fr, fw, fh, r, c, u * U_DX - x, rv * U_DY - y);
+            }
+        }
+    }
+    if (m_rok)
+        for (int v = v1 - delay + 1; v <= v1; v++)
+            for (int u = ou0; u <= ou1; u++) {
+                if (!at(u, v, r, c)) continue;
+                n += rput(fr, fw, fh, r, c, u * U_DX - x, v * U_DY - y);
+            }
+    for (int i : m_rhv) m_rb[(size_t)i] = 0;
     m_art.gnd(nullptr, 0, 0);
     return n;
 }
@@ -583,7 +660,8 @@ bool MapArt::fload (const std::string &ov) {
         for (int c = 0; c < m_w; c++) {
             const size_t i = (size_t)r * m_w + c;
             const uint8_t *p = &rgb[i * 3];
-            if (m_kd[i] != 2 && p[0] == OV_FOREST[1] && p[1] == OV_FOREST[2] && p[2] == OV_FOREST[3]) m_fo[i] = 1;
+            if (m_kd[i] == 2) m_fo[i] = m_ti[i] == TER_DESERT ? 0 : 1;
+            else if (p[0] == OV_FOREST[1] && p[1] == OV_FOREST[2] && p[2] == OV_FOREST[3]) m_fo[i] = 1;
         }
     const size_t sl = ov.rfind('/');
     const std::string rp = sl == std::string::npos ? "rivers.ppm" : ov.substr(0, sl + 1) + "rivers.ppm";
@@ -645,14 +723,126 @@ bool MapArt::fload (const std::string &ov) {
         }
     }
     if (m_fh <= F_OY) return fail("forest stamp");
+    hmask();
     fprep();
     return true;
+}
+
+static void rpack (std::vector<int16_t> &xy, std::vector<uint8_t> &out, const std::vector<uint8_t> &px, int sw, int x0,
+    int y0, int cw, int ch, int ox, int oy) {
+    xy.clear();
+    out.clear();
+    for (int y = 0; y < ch; y++)
+        for (int x = 0; x < cw; x++) {
+            const uint8_t *p = &px[((size_t)(y0 + y) * sw + x0 + x) * 4];
+            if (p[0] == 255 && p[1] == 0 && p[2] == 255) continue;
+            if (!p[3]) continue;
+            xy.push_back((int16_t)(x - ox));
+            xy.push_back((int16_t)(y - oy));
+            out.insert(out.end(), p, p + 4);
+        }
+}
+
+bool MapArt::rload () {
+    static const char *DIR = "/home/w/Projects/img-content/river/river1";
+    m_rok = 0;
+    m_rs.clear();
+    m_rq = Stamp();
+    std::ifstream cf(std::string(DIR) + "/sheets.cfg");
+    if (!cf) return fail("river sheets");
+    std::string ln;
+    m_rw = m_rh = m_rn = m_rrad = 0;
+    while (std::getline(cf, ln)) {
+        if (ln.compare(0, 8, "cell_w==") == 0) m_rw = std::atoi(ln.c_str() + 8);
+        if (ln.compare(0, 8, "cell_h==") == 0) m_rh = std::atoi(ln.c_str() + 8);
+        if (ln.compare(0, 9, "river_n==") == 0) m_rn = std::atoi(ln.c_str() + 9);
+        if (ln.compare(0, 11, "river_rad==") == 0) m_rrad = std::atoi(ln.c_str() + 11);
+    }
+    if (m_rw < 1 || m_rh < 1 || m_rn < 1 || m_rrad < 1) return fail("river cfg");
+    std::ifstream vf(std::string(DIR) + "/river.inv");
+    if (!vf) return fail("river inv");
+    int got = 0;
+    while (std::getline(vf, ln)) {
+        int row = 0, col = 0, line = 0, flip = 0;
+        float sx = 0, sy = 0, ex = 0, ey = 0;
+        if (std::sscanf(ln.c_str(), "cell==%d %d %d %d %f %f %f %f", &row, &col, &line, &flip, &sx, &sy, &ex, &ey) != 8)
+            continue;
+        if (flip >= 0 && flip < 4) {
+            m_rax[flip] = (int)std::lround(sx);
+            m_ray[flip] = (int)std::lround(sy);
+            got |= 1 << flip;
+        }
+    }
+    if (got != 15) return fail("river inv");
+    int sw = 0, sh = 0;
+    std::vector<uint8_t> px;
+    if (!rd_png(std::string(DIR) + "/river.png", sw, sh, px) || sw != m_rw * 4 || sh != m_rh * m_rn)
+        return fail("river sheet");
+    m_rs.assign((size_t)m_rn * 4, Stamp());
+    for (int line = 0; line < m_rn; line++)
+        for (int flip = 0; flip < 4; flip++)
+            rpack(m_rs[(size_t)line * 4 + flip].m_xy, m_rs[(size_t)line * 4 + flip].m_px, px, sw, flip * m_rw, line * m_rh,
+                m_rw, m_rh, m_rax[flip], m_ray[flip]);
+    if (!rd_png(std::string(DIR) + "/river_recv.png", sw, sh, px)) return fail("river receiver");
+    rpack(m_rq.m_xy, m_rq.m_px, px, sw, 0, 0, sw, sh, sw / 2, sh / 2);
+    m_rb.assign((size_t)m_w * m_h, 0);
+    m_rok = 1;
+    return true;
+}
+
+int MapArt::rblit (uint8_t *fr, int fw, int fh, const Stamp &st, int cx, int cy) const {
+    const int np = (int)(st.m_px.size() / 4);
+    int n = 0;
+    for (int i = 0; i < np; i++) {
+        const int px = cx + st.m_xy[i * 2], py = cy + st.m_xy[i * 2 + 1];
+        if (px < 0 || py < 0 || px >= fw || py >= fh) continue;
+        const uint8_t *p = &st.m_px[i * 4];
+        uint8_t *o = fr + ((size_t)py * fw + px) * 4;
+        const int a = p[3], ia = 255 - a;
+        for (int k = 0; k < 3; k++) o[k] = (uint8_t)((o[k] * ia + p[k] * a + 127) / 255);
+        n++;
+    }
+    return n;
+}
+
+int MapArt::rput (uint8_t *fr, int fw, int fh, int r, int c, int cx, int cy) const {
+    if (!m_rok || m_rv.empty() || r < 0 || c < 0 || r >= m_h || c >= m_w) return 0;
+    const size_t i = (size_t)r * m_w + c;
+    if (!m_rv[i]) return 0;
+    static const int UR[2] = {-1, 0}, UC[2] = {0, -1}, UF[2] = {0, 1};
+    int n = 0, link = 0;
+    for (int k = 0; k < 2; k++) {
+        const int rr = r + UR[k], cc = c + UC[k];
+        if (rr < 0 || cc < 0 || rr >= m_h || cc >= m_w) continue;
+        if (m_rv[(size_t)rr * m_w + cc]) link = 1;
+    }
+    if (!link) return 0;
+    if (!m_rb[i]) {
+        n += rblit(fr, fw, fh, m_rq, cx, cy);
+        m_rb[i] = 1;
+        m_rhv.push_back((int)i);
+    }
+    for (int k = 0; k < 2; k++) {
+        const int rr = r + UR[k], cc = c + UC[k];
+        if (rr < 0 || cc < 0 || rr >= m_h || cc >= m_w) continue;
+        const size_t j = (size_t)rr * m_w + cc;
+        if (!m_rv[j]) continue;
+        if (!m_rb[j]) {
+            n += rblit(fr, fw, fh, m_rq, cx + (cc - c) * U_DX - (rr - r) * U_DX, cy + (cc - c) * U_DY + (rr - r) * U_DY);
+            m_rb[j] = 1;
+            m_rhv.push_back((int)j);
+        }
+        const int pick = (r * 17 + c * 3 + cc) % m_rn;
+        n += rblit(fr, fw, fh, m_rs[(size_t)pick * 4 + UF[k]], cx, cy);
+    }
+    return n;
 }
 
 int MapArt::fo (int r, int c) const {
     if (r < 0 || c < 0 || r >= m_h || c >= m_w) return 0;
     const size_t i = (size_t)r * m_w + c;
-    return m_kd[i] == 0 && m_fo[i] ? 1 : 0;
+    if (m_ti[i] == TER_DESERT) return 0;
+    return m_fo[i] ? 1 : 0;
 }
 
 int MapArt::fslot (int r, int c) const {
@@ -698,6 +888,102 @@ bool MapArt::fline (int r, int c, int side) const {
     return true;
 }
 
+static void hill_pt (int px, int py, double &tx, double &ty) {
+    tx = px - MapArt::A_CW / 2 + 50.5;
+    ty = py - MapArt::A_FT / 2 + 25.5;
+}
+
+static int hill_diam (double tx, double ty) {
+    return std::fabs(tx - 50.0) / 50.0 + std::fabs(ty - 25.0) / 25.0 <= 1.0;
+}
+
+static int hill_corn (double tx, double ty) {
+    if (!hill_diam(tx, ty)) return 0;
+    const double nx = (tx - 50.0) / 50.0, ny = (ty - 25.0) / 25.0;
+    if (nx * nx + ny * ny <= 0.5) return 0;
+    if (std::fabs(ny) >= std::fabs(nx)) return ny < 0.0 ? 1 : 4;
+    return nx > 0.0 ? 2 : 8;
+}
+
+static void hill_rot (double nx, double ny, int bit, double &rx, double &ry) {
+    if (bit == 1) rx = nx, ry = ny;
+    else if (bit == 2) rx = ny, ry = -nx;
+    else if (bit == 4) rx = -nx, ry = -ny;
+    else rx = -ny, ry = nx;
+}
+
+static int hill_wide (double tx, double ty, int bit) {
+    if (!hill_diam(tx, ty)) return 0;
+    double rx = 0.0, ry = 0.0, yb;
+    hill_rot((tx - 50.0) / 50.0, (ty - 25.0) / 25.0, bit, rx, ry);
+    const double vc = 40.0 - 0.5, aa = 1.0 / std::sqrt(1.0 - (vc / 40.0) * (vc / 40.0));
+    if (std::fabs(rx) > aa) return 0;
+    yb = vc - 40.0 * std::sqrt(1.0 - (rx / aa) * (rx / aa));
+    return ry <= yb;
+}
+
+static int hill_dent (double tx, double ty, int side) {
+    static const double CX[4] = {0.0, 50.0, 0.0, -50.0};
+    static const double CY[4] = {-25.0, 0.0, 25.0, 0.0};
+    if (!hill_diam(tx, ty)) return 0;
+    const int nx = (side + 1) & 3;
+    const double ax = CX[side], ay = CY[side], bx = CX[nx], by = CY[nx];
+    const double mx = (ax + bx) * 0.5, my = (ay + by) * 0.5;
+    const double px = mx * 0.65, py = my * 0.65;
+    const double d = 2.0 * (ax * (by - py) + bx * (py - ay) + px * (ay - by));
+    const double ux = ((ax * ax + ay * ay) * (by - py) + (bx * bx + by * by) * (py - ay) + (px * px + py * py) * (ay - by)) / d;
+    const double uy = ((ax * ax + ay * ay) * (px - bx) + (bx * bx + by * by) * (ax - px) + (px * px + py * py) * (bx - ax)) / d;
+    const double r2 = (ax - ux) * (ax - ux) + (ay - uy) * (ay - uy);
+    const double md = (mx - ux) * (mx - ux) + (my - uy) * (my - uy);
+    const double pd = (tx - 50.0 - ux) * (tx - 50.0 - ux) + (ty - 25.0 - uy) * (ty - 25.0 - uy);
+    return md >= r2 ? pd >= r2 : pd <= r2;
+}
+
+void MapArt::hmask () {
+    const int n = A_CW * A_FT;
+    m_hc.assign(n, 0);
+    for (int s = 0; s < 4; s++) {
+        m_hw[s].assign(n, 0);
+        m_hd[s].assign(n, 0);
+    }
+    for (int py = 0; py < A_FT; py++)
+        for (int px = 0; px < A_CW; px++) {
+            double tx = 0.0, ty = 0.0;
+            hill_pt(px, py, tx, ty);
+            const int i = py * A_CW + px;
+            m_hc[i] = (uint8_t)hill_corn(tx, ty);
+            for (int s = 0; s < 4; s++) {
+                const int bit = 1 << s;
+                m_hw[s][i] = (uint8_t)hill_wide(tx, ty, bit);
+                m_hd[s][i] = (uint8_t)hill_dent(tx, ty, s);
+            }
+        }
+}
+
+int MapArt::hkeep (int px, int py, int forest, int add, int bump, int cut, int dent) const {
+    if (px < 0 || py < 0 || px >= A_CW || py >= A_FT || m_hc.empty()) return 1;
+    const int i = py * A_CW + px;
+    if (forest) {
+        if (dent >= 0) return !m_hd[dent][i];
+        if (!cut) return 1;
+        if (cut == 1 || cut == 2 || cut == 4 || cut == 8) {
+            const int s = cut == 1 ? 0 : (cut == 2 ? 1 : (cut == 4 ? 2 : 3));
+            return !m_hw[s][i];
+        }
+        return !(m_hc[i] & cut);
+    }
+    if (add) {
+        if (add == 1 || add == 2 || add == 4 || add == 8) {
+            const int s = add == 1 ? 0 : (add == 2 ? 1 : (add == 4 ? 2 : 3));
+            if (m_hw[s][i]) return 1;
+        }
+        else if (m_hc[i] & add) return 1;
+    }
+    for (int s = 0; s < 4; s++)
+        if ((bump & (1 << s)) && m_hd[s][i]) return 1;
+    return 0;
+}
+
 void MapArt::fprep () {
     const size_t n = (size_t)m_w * m_h;
     m_fk.assign(n, 0);
@@ -710,7 +996,7 @@ void MapArt::fprep () {
             const int slot = fslot(r, c);
             if (slot < 0) continue;
             m_fs[i] = (uint8_t)slot;
-            if (fo(r, c)) {
+            if (!m_kd[i] && fo(r, c)) {
                 int ok[4], no = 0;
                 for (int d = 0; d < 4; d++)
                     if (fline(r, c, d)) ok[no++] = d;
@@ -733,12 +1019,43 @@ void MapArt::fprep () {
     for (int r = 0; r < m_h; r++)
         for (int c = 0; c < m_w; c++) {
             const size_t i = (size_t)r * m_w + c;
+            if (m_kd[i] != 1 || !fo(r, c)) continue;
+            int ok[4], no = 0;
+            for (int d = 0; d < 4; d++)
+                if (fline(r, c, d)) ok[no++] = d;
+            int dent = -1, bump = -1;
+            if (no) {
+                const int hsh = 10007 + 1009 * r + 9176 * c + 131 * m_sd;
+                if (no == 2) dent = ok[hsh & 1], bump = ok[1 - (hsh & 1)];
+                else if (hsh & 1) dent = ok[0];
+                else bump = ok[0];
+            }
+            m_fk[i] = 1;
+            m_fa[i] = dent >= 0 ? (uint8_t)(0x80 | dent) : (uint8_t)fcut(r, c);
+            if (bump >= 0) {
+                const int nr = r + G_DR[bump], nc = c + G_DC[bump];
+                if (nr >= 0 && nc >= 0 && nr < m_h && nc < m_w && !fo(nr, nc))
+                    m_fb[(size_t)nr * m_w + nc] |= (uint8_t)(1 << ((bump + 2) & 3));
+            }
+        }
+    for (int r = 0; r < m_h; r++)
+        for (int c = 0; c < m_w; c++) {
+            const size_t i = (size_t)r * m_w + c;
             if (fo(r, c) || fslot(r, c) < 0) continue;
             const int add = fadd(r, c);
             if (!add && !m_fb[i]) continue;
             m_fk[i] = 2;
             m_fa[i] = (uint8_t)add;
             m_fs[i] = (uint8_t)fslot(r, c);
+        }
+    for (int r = 0; r < m_h; r++)
+        for (int c = 0; c < m_w; c++) {
+            const size_t i = (size_t)r * m_w + c;
+            if (m_kd[i] != 1 || fo(r, c) || m_ti[i] == TER_DESERT) continue;
+            const int add = fadd(r, c);
+            if (!add && !m_fb[i]) continue;
+            m_fk[i] = 2;
+            m_fa[i] = (uint8_t)add;
         }
 }
 
@@ -801,7 +1118,13 @@ float MapArt::th (int r, int c, int x, int y) const {
 int MapArt::tput (uint8_t *fr, int fw, int fh, int x, int y, int r, int c, std::vector<uint8_t> &mk) const {
     const size_t i = (size_t)r * m_w + c;
     if (!m_kd[i] || m_ti[i] == TER_DESERT || m_ph[i] == P_NONE) return 0;
-    if (m_kd[i] == 1 && (m_fo.empty() || !m_fo[i])) return 0;
+    const int forest = m_kd[i] == 1 && !m_fo.empty() && m_fo[i];
+    const int edge = m_kd[i] == 1 && !m_fk.empty() && m_fk[i] == 2;
+    if (m_kd[i] == 1 && !forest && !edge) return 0;
+    if (m_kd[i] == 2 && (m_fo.empty() || !m_fo[i])) return 0;
+    const int dent = forest && (m_fa[i] & 0x80) ? (m_fa[i] & 3) : -1;
+    const int cut = forest && dent < 0 ? (m_fa[i] & 15) : 0;
+    const int add = edge ? m_fa[i] : 0, bump = edge ? m_fb[i] : 0;
     const int both = m_kd[i] == 2;
     const uint16_t q = both && m_pm[i] != P_NONE ? m_pm[i] : m_ph[i];
     const int sh = (int)(q >> 13), row = (int)(q & 255), col = (int)((q >> 8) & 31);
@@ -816,7 +1139,9 @@ int MapArt::tput (uint8_t *fr, int fw, int fh, int x, int y, int r, int c, std::
     };
     std::vector<Tr> ts;
     for (int t = 0; t < nt; t++) {
-        const int gx = x0 + m_tr[both][sh][(off + t) * 3], gy = y0 + m_tr[both][sh][(off + t) * 3 + 1];
+        const int px = m_tr[both][sh][(off + t) * 3], py = m_tr[both][sh][(off + t) * 3 + 1];
+        if (m_kd[i] == 1 && !hkeep(px, py, forest, add, bump, cut, dent)) continue;
+        const int gx = x0 + px, gy = y0 + py;
         const float h = th(r, c, gx - x0, gy - y0);
         if (h < 0.0f) continue;
         ts.push_back(Tr{gx, gy, gy - (int)std::lround(h), (int)m_tr[both][sh][(off + t) * 3 + 2]});
@@ -850,6 +1175,110 @@ int MapArt::tput (uint8_t *fr, int fw, int fh, int x, int y, int r, int c, std::
         }
     }
     return n;
+}
+
+void MapArt::tell (int r, int c) const {
+    static const char *KN[3] = {"flat", "hill", "mountain"};
+    static const char *TN[TERRAIN_N] = {"desert", "plains", "grass", "black", "ocean", "sea", "coast", "insea", "lake"};
+    static const char *CN[4] = {"back", "right", "front", "left"};
+    static const int NB[8][2] = {{-1, 0}, {0, 1}, {1, 0}, {0, -1}, {-1, 1}, {1, 1}, {1, -1}, {-1, -1}};
+    static const char *NN[8] = {"back", "right", "front", "left", "back-right", "front-right", "front-left", "back-left"};
+    auto one = [&](int rr, int cc, const char *tag) {
+        std::printf("-- %s --\n", tag);
+        if (rr < 0 || cc < 0 || rr >= m_h || cc >= m_w) {
+            std::printf("tile %d,%d  off map\n", rr, cc);
+            return;
+        }
+        const size_t i = (size_t)rr * m_w + cc;
+        const int kd = m_kd[i], ti = m_ti[i];
+        const int slot = fslot(rr, cc), cut = fcut(rr, cc), add = fadd(rr, cc);
+        const int fk = m_fk.empty() ? 0 : m_fk[i], fs = m_fs.empty() ? 0 : m_fs[i];
+        const int fa = m_fa.empty() ? 0 : m_fa[i], fb = m_fb.empty() ? 0 : m_fb[i];
+        const int dent = (fk == 1 && (fa & 0x80)) ? (fa & 3) : -1;
+        std::printf("tile %d,%d  world %d,%d  %s  %s  river %d  desert %d  water %d\n", rr, cc, (cc - rr) * U_DX,
+            (cc + rr) * U_DY, KN[kd], ti < TERRAIN_N ? TN[ti] : "?", m_rv.empty() ? 0 : m_rv[i], ti == TER_DESERT,
+            ti >= TER_OCEAN);
+        std::printf("overlay %d  edge-forest %d  slot %d  rank-slot %d\n", m_fo.empty() ? 0 : m_fo[i], fo(rr, cc), slot, fs);
+        const uint16_t ph = m_ph.empty() ? P_NONE : m_ph[i], pm = m_pm.empty() ? P_NONE : m_pm[i];
+        if (ph == P_NONE) std::printf("pick hill none");
+        else std::printf("pick hill %s row %d col %d", G_SHEET[ph >> 13], ph & 255, (ph >> 8) & 31);
+        if (pm == P_NONE) std::printf("  mountain none\n");
+        else std::printf("  mountain %s row %d col %d\n", G_SHEET[pm >> 13], pm & 255, (pm >> 8) & 31);
+        std::printf("stamp %s  fk %d  fa %d  fb %d  cut %d  add %d  dent %d\n", fk == 1 ? "forest" : (fk == 2 ? "edge" : "none"),
+            fk, fa, fb, fk == 1 && dent < 0 ? (fa & 15) : 0, fk == 2 ? fa : 0, dent);
+        std::printf("fline");
+        for (int s = 0; s < 4; s++) std::printf("  %s %d", CN[s], fline(rr, cc, s) ? 1 : 0);
+        std::printf("\n");
+        for (int s = 0; s < 4; s++) {
+            const int a = s == 0 ? 3 : s - 1, b = s;
+            const int ar = rr + G_DR[a], ac = cc + G_DC[a], br = rr + G_DR[b], bc = cc + G_DC[b];
+            const int dr = rr + G_FQR[s], dc = cc + G_FQC[s];
+            std::printf("corner %s  adj %d,%d fo %d  adj %d,%d fo %d  diag %d,%d fo %d  add %d  cut %d\n", CN[s], ar, ac,
+                fo(ar, ac), br, bc, fo(br, bc), dr, dc, fo(dr, dc), (add >> s) & 1, (cut >> s) & 1);
+        }
+        if (!kd || m_ph.empty() || m_ph[i] == P_NONE || !m_tok) return;
+        const int both = kd == 2;
+        const uint16_t q = both && pm != P_NONE ? pm : ph;
+        const int sh = (int)(q >> 13), row = (int)(q & 255), col = (int)((q >> 8) & 31);
+        if (sh < 0 || sh >= N_SH || row >= m_tnr[both][sh] || col >= m_tnc[both][sh]) return;
+        const int cell = row * m_tnc[both][sh] + col, nt = m_tn[both][sh][cell];
+        size_t off = 0;
+        for (int t = 0; t < cell; t++) off += m_tn[both][sh][t];
+        const int forest = kd == 1 && !m_fo.empty() && m_fo[i];
+        const int edge = kd == 1 && fk == 2;
+        const int hdent = forest && dent >= 0 ? dent : -1;
+        const int hcut = forest && hdent < 0 ? (fa & 15) : 0;
+        const int hadd = edge ? fa : 0, hbump = edge ? fb : 0;
+        int nk = 0, np = 0;
+        for (int t = 0; t < nt; t++) {
+            const int px = m_tr[both][sh][(off + t) * 3], py = m_tr[both][sh][(off + t) * 3 + 1];
+            if (kd == 1 && !hkeep(px, py, forest, hadd, hbump, hcut, hdent)) continue;
+            nk++;
+            if (th(rr, cc, px, py) >= 0.0f) np++;
+        }
+        std::printf("roots %d  mask %d  height %d\n", nt, nk, np);
+    };
+    std::printf("=== report %d,%d ===\n", r, c);
+    one(r, c, "tile");
+    for (int k = 0; k < 8; k++) {
+        char tag[32];
+        std::snprintf(tag, sizeof(tag), "neighbour %s", NN[k]);
+        one(r + NB[k][0], c + NB[k][1], tag);
+    }
+    std::fflush(stdout);
+}
+
+int MapArt::wood (int r, int c) {
+    if (r < 0 || c < 0 || r >= m_h || c >= m_w || m_fo.empty()) return -1;
+    const size_t i = (size_t)r * m_w + c;
+    if (m_ti[i] == TER_DESERT || m_ti[i] >= TER_OCEAN) return -1;
+    m_fo[i] = m_fo[i] ? 0 : 1;
+    fprep();
+    m_pn.clear();
+    std::printf("forest %d,%d %s\n", r, c, m_fo[i] ? "on" : "off");
+    std::fflush(stdout);
+    return m_fo[i];
+}
+
+void MapArt::bench () const {
+    static const char *NM[9] = {"ground", "flat bare", "flat forest", "flat edge", "hill bare", "hill forest", "hill edge",
+        "mountain bare", "mountain trees"};
+    std::vector<uint8_t> fr((size_t)C_W * C_H * 4);
+    for (int k = 0; k < 9; k++) m_bms[k] = 0.0, m_bn[k] = 0;
+    m_bt = 1;
+    int np = 0;
+    const auto t0 = std::chrono::steady_clock::now();
+    for (int y = m_y0; y < m_y1; y += C_H)
+        for (int x = m_x0; x < m_x1; x += C_W) {
+            rnd(fr.data(), C_W, C_H, x, y);
+            np++;
+        }
+    const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+    m_bt = 0;
+    std::printf("bench %dx%d panes %d  %.1f ms  %.2f ms/pane\n", m_w, m_h, np, ms, np ? ms / np : 0.0);
+    std::printf("%-16s %10s %10s %10s\n", "category", "visits", "ms", "us/visit");
+    for (int k = 0; k < 9; k++)
+        std::printf("%-16s %10d %10.1f %10.2f\n", NM[k], m_bn[k], m_bms[k], m_bn[k] ? m_bms[k] * 1000.0 / m_bn[k] : 0.0);
 }
 
 //================================================================================================================================

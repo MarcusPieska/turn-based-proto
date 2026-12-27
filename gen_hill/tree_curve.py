@@ -140,3 +140,108 @@ def set_active (name):
     _write_active(name)
 
 #================================================================================================================================#
+#=> - Hill lines -
+#================================================================================================================================#
+
+HILL_EXT = ".hilltree"
+HILL_DEFAULT = "hill1"
+HILL_TITLE = "Hill Tree Density Line"
+
+def hill_active_path ():
+    return os.path.join(TREE_DIR, "hill_active.txt")
+
+def hill_curve_path (name):
+    return os.path.join(TREE_DIR, name + HILL_EXT)
+
+def hill_ensure ():
+    os.makedirs(TREE_DIR, exist_ok=True)
+    path = hill_curve_path(HILL_DEFAULT)
+    if not os.path.isfile(path):
+        _write_hill(path, default_pts())
+    if not os.path.isfile(hill_active_path()):
+        _write_hill_active(HILL_DEFAULT)
+
+def hill_list ():
+    hill_ensure()
+    names = []
+    for fn in sorted(os.listdir(TREE_DIR)):
+        if fn.endswith(HILL_EXT):
+            names.append(fn[:-len(HILL_EXT)])
+    if HILL_DEFAULT not in names:
+        hill_save(HILL_DEFAULT, default_pts())
+        names.append(HILL_DEFAULT)
+        names.sort()
+    if HILL_DEFAULT in names:
+        names.remove(HILL_DEFAULT)
+        names.insert(0, HILL_DEFAULT)
+    return names
+
+def hill_load (name):
+    hill_ensure()
+    path = hill_curve_path(name)
+    if not os.path.isfile(path):
+        return default_pts()
+    pts = []
+    with open(path, "r") as f:
+        for line in f:
+            line = line.strip()
+            if not line or line.startswith("#"):
+                continue
+            parts = line.split()
+            if len(parts) < 2:
+                continue
+            pts.append((float(parts[0]), float(parts[1])))
+    if len(pts) < 2:
+        return default_pts()
+    return clamp_pts(pts)
+
+def _write_hill (path, pts):
+    pts = clamp_pts(pts)
+    fp = open(path, "w")
+    fp.write("# hilltree\n")
+    for x, y in pts:
+        fp.write("%.6f %.6f\n" % (x, y))
+    fp.close()
+
+def _write_hill_active (name):
+    fp = open(hill_active_path(), "w")
+    fp.write(name.strip() + "\n")
+    fp.close()
+
+def hill_save (name, pts):
+    os.makedirs(TREE_DIR, exist_ok=True)
+    name = name.strip()
+    if not name:
+        name = HILL_DEFAULT
+    _write_hill(hill_curve_path(name), pts)
+    return name
+
+def hill_get ():
+    hill_ensure()
+    path = hill_active_path()
+    if not os.path.isfile(path):
+        return HILL_DEFAULT
+    name = open(path, "r").read().strip()
+    if not name or not os.path.isfile(hill_curve_path(name)):
+        return HILL_DEFAULT
+    return name
+
+def hill_set (name):
+    os.makedirs(TREE_DIR, exist_ok=True)
+    _write_hill_active(name)
+
+class HillStore:
+    TITLE = HILL_TITLE
+    ENDS_DRAG_Y = ENDS_DRAG_Y
+    GUIDE = GUIDE
+    default_pts = staticmethod(default_pts)
+    clamp_pts = staticmethod(clamp_pts)
+    list_lines = staticmethod(hill_list)
+    load_line = staticmethod(hill_load)
+    save_line = staticmethod(hill_save)
+    get_active = staticmethod(hill_get)
+    set_active = staticmethod(hill_set)
+
+hill = HillStore()
+
+#================================================================================================================================#
