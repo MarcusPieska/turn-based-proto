@@ -252,6 +252,247 @@ static void raise_sunk_ocean_to_sea (
     }
 }
 
+static bool is_sea_wat (u8 t) {
+    return t == TERR_OCEAN[0] || t == TERR_SEA[0] || t == TERR_COASTAL[0];
+}
+
+static bool sea_at (const u8* ter, u16 w, u16 h, i32 x, i32 y) {
+    if (ter == nullptr) {
+        return false;
+    }
+    if (x < 0 || y < 0 || static_cast<u32>(x) >= static_cast<u32>(w) || static_cast<u32>(y) >= static_cast<u32>(h)) {
+        return false;
+    }
+    const u32 i = static_cast<u32>(y) * static_cast<u32>(w) + static_cast<u32>(x);
+    return is_sea_wat(ter[i]);
+}
+
+static bool save_mouth_pts (
+    const P1_Gen_RiverPtsRslt& pts,
+    const P1_Gen_RiverNetworkRslt& net,
+    u16** mx,
+    u16** my,
+    u16* mn) 
+{
+    if (mx == nullptr || my == nullptr || mn == nullptr || net.m_downstream == nullptr || !pts.m_que.ok()) {
+        return false;
+    }
+    *mx = nullptr;
+    *my = nullptr;
+    *mn = 0;
+    u16 n = 0;
+    for (u16 si = 0; si < net.m_sector_n; ++si) {
+        if (net.m_downstream[si] == static_cast<u16>(P1_RIVER_DOWN_MOUTH) && si < pts.m_n) {
+            ++n;
+        }
+    }
+    if (n == 0u) {
+        return true;
+    }
+    *mx = new u16[n];
+    *my = new u16[n];
+    if (*mx == nullptr || *my == nullptr) {
+        delete[] *mx;
+        delete[] *my;
+        *mx = nullptr;
+        *my = nullptr;
+        return false;
+    }
+    u16 k = 0;
+    for (u16 si = 0; si < net.m_sector_n; ++si) {
+        if (net.m_downstream[si] != static_cast<u16>(P1_RIVER_DOWN_MOUTH) || si >= pts.m_n) {
+            continue;
+        }
+        (*mx)[k] = pts.m_que.x_at(si);
+        (*my)[k] = pts.m_que.y_at(si);
+        ++k;
+    }
+    *mn = n;
+    return true;
+}
+
+static bool save_cmr_pts (const P1_Adj_CoastalMtnRivers& cmr, u16** mx, u16** my, u16* mn) {
+    if (mx == nullptr || my == nullptr || mn == nullptr) {
+        return false;
+    }
+    *mx = nullptr;
+    *my = nullptr;
+    *mn = 0;
+    const u32 n = cmr.cst_n();
+    if (n == 0u) {
+        return true;
+    }
+    if (n > 65535u) {
+        return false;
+    }
+    *mx = new u16[n];
+    *my = new u16[n];
+    if (*mx == nullptr || *my == nullptr) {
+        delete[] *mx;
+        delete[] *my;
+        *mx = nullptr;
+        *my = nullptr;
+        return false;
+    }
+    for (u32 i = 0; i < n; ++i) {
+        (*mx)[i] = cmr.cst_x(i);
+        (*my)[i] = cmr.cst_y(i);
+    }
+    *mn = static_cast<u16>(n);
+    return true;
+}
+
+static void hook_ocean_mouths (u8* river, const u8* terrain, u16 w, u16 h, const u16* mx, const u16* my, u16 mn) {
+    static const i32 k_dx4[4] = {-1, 1, 0, 0};
+    static const i32 k_dy4[4] = {0, 0, -1, 1};
+    if (river == nullptr || terrain == nullptr || mn == 0u || mx == nullptr || my == nullptr) {
+        return;
+    }
+    Whiteboard_2B wb_vis("P1_MakeMap", "mouth_vis", 0u);
+    if (!wb_vis.ok()) {
+        return;
+    }
+    WB_QueXY que;
+    if (!que.ok()) {
+        return;
+    }
+    u16* vis = wb_vis.get_iter_ptr();
+    const u32 n = static_cast<u32>(w) * static_cast<u32>(h);
+    for (u32 i = 0; i < n; ++i) {
+        vis[i] = 0;
+    }
+    u16 tag = 1;
+    for (u16 si = 0; si < mn; ++si) {
+        const i32 sx0 = static_cast<i32>(mx[si]);
+        const i32 sy0 = static_cast<i32>(my[si]);
+        if (sx0 < 0 || sy0 < 0 || static_cast<u32>(sx0) >= static_cast<u32>(w) || static_cast<u32>(sy0) >= static_cast<u32>(h)) {
+            continue;
+        }
+        que.clear();
+        i32 best_d = 0x7FFFFFFF;
+        i32 bx = -1;
+        i32 by = -1;
+        for (i32 dy = -16; dy <= 16; ++dy) {
+            for (i32 dx = -16; dx <= 16; ++dx) {
+                const i32 sx = sx0 + dx;
+                const i32 sy = sy0 + dy;
+                if (sx < 0 || sy < 0 || static_cast<u32>(sx) >= static_cast<u32>(w)
+                    || static_cast<u32>(sy) >= static_cast<u32>(h)) {
+                    continue;
+                }
+                const u32 sidx = static_cast<u32>(sy) * static_cast<u32>(w) + static_cast<u32>(sx);
+                if (river[sidx] == 0) {
+                    continue;
+                }
+                const i32 d = dx * dx + dy * dy;
+                if (d < best_d) {
+                    best_d = d;
+                    bx = sx;
+                    by = sy;
+                }
+            }
+        }
+        if (bx >= 0) {
+            const u32 sidx = static_cast<u32>(by) * static_cast<u32>(w) + static_cast<u32>(bx);
+            vis[sidx] = tag;
+            if (!que.push(static_cast<u16>(bx), static_cast<u16>(by))) {
+                return;
+            }
+        }
+        bool have = false;
+        i32 hx = -1;
+        i32 hy = -1;
+        while (que.count() > 0 && !have) {
+            const u16 px = que.x_at(0);
+            const u16 py = que.y_at(0);
+            que.drop(1);
+            for (i32 k = 0; k < 4; ++k) {
+                const i32 nx = static_cast<i32>(px) + k_dx4[k];
+                const i32 ny = static_cast<i32>(py) + k_dy4[k];
+                if (nx < 0 || ny < 0 || static_cast<u32>(nx) >= static_cast<u32>(w)
+                    || static_cast<u32>(ny) >= static_cast<u32>(h)) {
+                    continue;
+                }
+                const u32 ni = static_cast<u32>(ny) * static_cast<u32>(w) + static_cast<u32>(nx);
+                if (sea_at(terrain, w, h, nx, ny)) {
+                    if (river[ni] != 0) {
+                        have = true;
+                        break;
+                    }
+                    if (hx < 0) {
+                        hx = nx;
+                        hy = ny;
+                    }
+                    continue;
+                }
+                if (river[ni] == 0 || vis[ni] == tag) {
+                    continue;
+                }
+                vis[ni] = tag;
+                if (!que.push(static_cast<u16>(nx), static_cast<u16>(ny))) {
+                    return;
+                }
+            }
+        }
+        if (!have && hx >= 0) {
+            river[static_cast<u32>(hy) * static_cast<u32>(w) + static_cast<u32>(hx)] = 1;
+        }
+        if (tag == 0xFFFFu) {
+            for (u32 i = 0; i < n; ++i) {
+                vis[i] = 0;
+            }
+            tag = 1;
+        } else {
+            ++tag;
+        }
+    }
+}
+
+static u8 mtn4_n (const u8* terrain, u16 w, u16 h, u16 x, u16 y) {
+    static const i32 k_dx4[4] = {-1, 1, 0, 0};
+    static const i32 k_dy4[4] = {0, 0, -1, 1};
+    u8 n = 0;
+    for (i32 k = 0; k < 4; ++k) {
+        const i32 nx = static_cast<i32>(x) + k_dx4[k];
+        const i32 ny = static_cast<i32>(y) + k_dy4[k];
+        if (nx < 0 || ny < 0 || static_cast<u32>(nx) >= static_cast<u32>(w) || static_cast<u32>(ny) >= static_cast<u32>(h)) {
+            continue;
+        }
+        const u32 j = static_cast<u32>(ny) * static_cast<u32>(w) + static_cast<u32>(nx);
+        if (terrain[j] == TERR_MOUNTAINS[0]) {
+            ++n;
+        }
+    }
+    return n;
+}
+
+static void forest_new_mtn_hills (u8* overlay, const u8* terrain, const u8* climate, const u8* ter_pre, u16 w, u16 h, u32 seed) {
+    if (overlay == nullptr || terrain == nullptr || climate == nullptr || ter_pre == nullptr) {
+        return;
+    }
+    u32 rng = seed ^ 0x2C91E4B7u;
+    if (rng == 0u) {
+        rng = 1u;
+    }
+    const u32 n = static_cast<u32>(w) * static_cast<u32>(h);
+    for (u32 i = 0; i < n; ++i) {
+        if (terrain[i] != TERR_HILLS[0] || climate[i] == CLIMATE_DESERT || overlay[i] != OV_NONE[0]) {
+            continue;
+        }
+        const u16 x = static_cast<u16>(i % static_cast<u32>(w));
+        const u16 y = static_cast<u16>(i / static_cast<u32>(w));
+        const u8 nm = mtn4_n(terrain, w, h, x, y);
+        if (nm > 1u) {
+            overlay[i] = OV_FOREST[0];
+        } else if (nm == 1u && ter_pre[i] != TERR_HILLS[0]) {
+            rng = rng * 1664525u + 1013904223u;
+            if ((rng % 3u) != 0u) {
+                overlay[i] = OV_FOREST[0];
+            }
+        }
+    }
+}
+
 //================================================================================================================================
 //=> - Map-gen statics session -
 //================================================================================================================================
@@ -451,6 +692,12 @@ bool P1_MakeMap::generate (u16 last_step) {
     u8* river = nullptr;
     u16* wshed = nullptr;
     u8* climate_copy = nullptr;
+    u16* mouth_x = nullptr;
+    u16* mouth_y = nullptr;
+    u16 mouth_n = 0;
+    u16* cmr_x = nullptr;
+    u16* cmr_y = nullptr;
+    u16 cmr_n = 0;
     bool ok = true;
     f32* perlin_f32 = nullptr;
     {
@@ -711,8 +958,13 @@ bool P1_MakeMap::generate (u16 last_step) {
         P1_MK_TIME("16 coastal_mtn_rivers");
         P1_Adj_CoastalMtnRivers cmr(m_prm);
         ok = cmr.adjust(terrain, w, h, river, sec_gen.result(), coast_lim.result()) && cmr.is_valid();
+        if (ok && (last_step > k_p1_step_foothills || last_step == k_p1_step_seed_export)) {
+            ok = save_cmr_pts(cmr, &cmr_x, &cmr_y, &cmr_n);
+        }
     }
     if (!ok) {
+        delete[] cmr_x;
+        delete[] cmr_y;
         free_mk_early(terrain, river, wshed, flags);
         return false;
     }
@@ -852,6 +1104,13 @@ bool P1_MakeMap::generate (u16 last_step) {
         P1_MK_TIME("26 ensure_mtn_foothills");
         P1_Adj_EnsureMtnFoothills foothills(m_prm);
         ok = foothills.adjust(terrain, w, h) && foothills.is_valid();
+    }
+    if (!ok) {
+        free_mk_early(terrain, river, wshed, flags);
+        return false;
+    }
+    if (last_step > k_p1_step_foothills || last_step == k_p1_step_seed_export) {
+        ok = save_mouth_pts(pts_gen.result(), net_gen.result(), &mouth_x, &mouth_y, &mouth_n);
     }
     if (!ok) {
         free_mk_early(terrain, river, wshed, flags);
@@ -1085,10 +1344,31 @@ bool P1_MakeMap::generate (u16 last_step) {
         return true;
     }
     m_rslt.m_overlay = overlay;
+    u8* ter_pre = nullptr;
     if (last_step >= k_p1_step_ensure_adj || last_step == k_p1_step_seed_export) {
+        ter_pre = new u8[npx];
+        if (ter_pre == nullptr) {
+            free_rslt(&m_rslt);
+            return false;
+        }
+        std::memcpy(ter_pre, terrain, static_cast<size_t>(npx));
         P1_MK_TIME("41 ensure_adj_rules");
         P1_Adj_EnsureAdjRules adj_rules(m_prm);
         ok = adj_rules.adjust(terrain, climate_copy, river, w, h) && adj_rules.is_valid();
+        if (ok) {
+            forest_new_mtn_hills(overlay, terrain, climate_copy, ter_pre, w, h, m_prm.m_seed);
+            hook_ocean_mouths(river, terrain, w, h, mouth_x, mouth_y, mouth_n);
+            hook_ocean_mouths(river, terrain, w, h, cmr_x, cmr_y, cmr_n);
+        }
+        delete[] ter_pre;
+        delete[] mouth_x;
+        delete[] mouth_y;
+        delete[] cmr_x;
+        delete[] cmr_y;
+        mouth_x = nullptr;
+        mouth_y = nullptr;
+        cmr_x = nullptr;
+        cmr_y = nullptr;
     }
     if (!ok) {
         free_rslt(&m_rslt);

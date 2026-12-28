@@ -49,6 +49,8 @@ static u32 rng_next (Rng32* g) {
 //================================================================================================================================
 
 static const u16 k_inf = 0xFFFFu;
+static const i32 k_dx4[4] = {-1, 1, 0, 0};
+static const i32 k_dy4[4] = {0, 0, -1, 1};
 static const i32 k_dx8[8] = {-1, 0, 1, -1, 1, -1, 0, 1};
 static const i32 k_dy8[8] = {-1, -1, -1, 0, 0, 1, 1, 1};
 
@@ -66,6 +68,22 @@ static bool is_forest_terr_p1 (u8 cls) {
 
 static bool is_forest_terr_p2 (u8 cls) {
     return cls == TERR_PLAINS[0] || cls == TERR_HILLS[0];
+}
+
+static u8 mtn4_n (const u8* terrain, u16 w, u16 h, u16 x, u16 y) {
+    u8 n = 0;
+    for (i32 k = 0; k < 4; ++k) {
+        const i32 nx = static_cast<i32>(x) + k_dx4[k];
+        const i32 ny = static_cast<i32>(y) + k_dy4[k];
+        if (!in_map(w, h, nx, ny)) {
+            continue;
+        }
+        const u32 j = static_cast<u32>(ny) * static_cast<u32>(w) + static_cast<u32>(nx);
+        if (terrain[j] == TERR_MOUNTAINS[0]) {
+            ++n;
+        }
+    }
+    return n;
 }
 
 static bool clim_adj (const u8* climate, u16 w, u16 h, u16 x, u16 y, u8 want) {
@@ -346,8 +364,10 @@ static bool build_forest_overlay (
     }
     Rng32 rng_grass;
     Rng32 rng_plains;
+    Rng32 rng_mtn;
     rng_seed(&rng_grass, seed ^ 0x4F1A2B3Cu);
     rng_seed(&rng_plains, seed ^ 0x7C3E9D1Au);
+    rng_seed(&rng_mtn, seed ^ 0x51A0C3E7u);
     u32 forest_n = 0;
     u32 grass_n = 0;
     u32 plains_n = 0;
@@ -362,7 +382,6 @@ static bool build_forest_overlay (
                 res_ov[i] = OV_FOREST[0];
                 ++forest_n;
                 ++grass_n;
-                continue;
             }
         }
         if (dd != k_inf && is_forest_terr_p2(terrain[i]) && res_ov_free(res_ov[i])) {
@@ -371,6 +390,15 @@ static bool build_forest_overlay (
                 res_ov[i] = OV_FOREST[0];
                 ++forest_n;
                 ++plains_n;
+            }
+        }
+        if (terrain[i] == TERR_HILLS[0] && climate[i] != CLIMATE_DESERT && res_ov_free(res_ov[i])) {
+            const u16 hx = static_cast<u16>(i % static_cast<u32>(w));
+            const u16 hy = static_cast<u16>(i / static_cast<u32>(w));
+            const u8 nm = mtn4_n(terrain, w, h, hx, hy);
+            if (nm > 1u || (nm == 1u && (rng_next(&rng_mtn) % 3u) != 0u)) {
+                res_ov[i] = OV_FOREST[0];
+                ++forest_n;
             }
         }
     }

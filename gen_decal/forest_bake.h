@@ -1,5 +1,5 @@
 //================================================================================================================================
-// ForestBake: builds one forest stamp from tree feet, using the same tree drawing and alpha blend as the placement tool.
+// ForestBake: builds one forest stamp from tree feet, and paints the matching placement map of those feet.
 //================================================================================================================================
 
 #ifndef FOREST_BAKE_H
@@ -13,12 +13,14 @@
 
 // ForestBake seeds the CPython random generator from the stamp seed, draws pine or broadleaf trees at the given feet, and
 // alpha-blends shadows and trees onto an RGBA canvas. Feet are packed as x, y, kind. Shadow tables are packed as height,
-// width, height, byte offset, with one table per tree kind. The canvas size is the placement stamp canvas.
+// width, height, byte offset, with one table per tree kind. The canvas size is the placement stamp canvas. place() paints
+// magenta outside the diamond, white on empty diamond pixels, 0 at a pine foot and 1 at a broadleaf foot.
 
 class ForestBake {
 public:
     int bake (uint8_t *dst, int cw, int ch, const int32_t *feet, int nf, int seed, const uint8_t *psh,
         const int32_t *pmeta, int pn, const uint8_t *bsh, const int32_t *bmeta, int bn);
+    int place (uint8_t *dst, int cw, int ch, int ps, int pt, int dw, int dh, const int32_t *feet, int nf);
 
 private:
     static const int N_MT = 624;                                                    // MT19937 state length
@@ -53,6 +55,7 @@ private:
 extern "C" {
     int fb_bake (uint8_t *dst, int cw, int ch, const int32_t *feet, int nf, int seed, const uint8_t *psh,
         const int32_t *pmeta, int pn, const uint8_t *bsh, const int32_t *bmeta, int bn);
+    int fb_place (uint8_t *dst, int cw, int ch, int ps, int pt, int dw, int dh, const int32_t *feet, int nf);
 }
 
 #endif // FOREST_BAKE_H

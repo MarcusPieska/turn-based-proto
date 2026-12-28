@@ -367,7 +367,6 @@ bool P1_Adj_RiverInlets::adjust (
         const u16 lim = inlet_lim(sys[si].m_max_d, m_sp.m_perc, m_sp.m_min_sz);
         if (rdep[i] <= lim) {
             terrain[i] = TERR_COASTAL[0];
-            riv[i] = 0u;
         }
     }
     delete[] sys;

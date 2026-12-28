@@ -30,20 +30,24 @@
 // top-left at world (x, y), and only tiles that reach into it are drawn. draw() fills the frame from m_pn, fully rendered
 // C_W x C_H panes on a world-aligned grid, each made by rnd() the first time it reaches into the window and dropped once
 // it leaves; dirty(r, c) drops the panes that tile's ground, sprite or blend can touch, for later map changes. After the
-// ground, rnd() walks tiles back to front in screen order. A flat forest tile takes a stamp from the newest forest
-// placement sheets, picked by the config rank: black soil, grassland and plains start at order 1, 3 and 5, and a river
-// moves one step toward the top, clamped to the ordered sheets. For edge forming, overlay forest on a flat or hill tile
-// counts as forest, and so does a non-desert mountain. Flat forest edges cut corners, dent open line sides and bump or
-// add onto the touching flat non-forest tile. A hill uses the same corner, dent and bump rules by masking its root
-// placements. A hill or mountain tile draws its height sprite, then its trees from the pre-culled root sheets packed on
-// the same cells as the height sheets, using the same pick key as that sprite. Hill trees follow the overlay forest
-// marks, plus corner adds and bumps on a non-forest hill; mountains keep trees on every non-desert tile. Desert tiles
-// take no trees. After the tile sprites, rnd() draws rivers from the river1 sheets: each linked river tile gets one
-// receiver, then the tile stamps only its two upward river links, delayed until later sprites can no longer cover them.
-// m_rb is a scratch bit per tile for the pane being built. hit() picks the tile under a world pixel, including a lifted
-// hill or mountain. tell() prints that tile and its eight neighbours. wood() flips the forest mark on a land tile and
-// rebuilds the forest edges. bench() paints the map in cache panes with no window and prints average times by tile
-// category.
+// ground, rnd() stamps any farm tiles from crops(), then walks tiles back to front in screen order. Before each row's
+// tiles, rnd() draws that row's rivers from
+// the river1 sheets: each linked river tile gets one receiver, then the tile stamps only its two upward river links.
+// A river link whose two tiles are both water is skipped. A link between land and water uses a mouth sprite, packed
+// with the land end as the stamp origin. Receivers are not placed on water tiles.
+// m_rb is a scratch bit per tile for the pane being built. A flat forest tile without a river takes a stamp from the
+// newest forest sheets, picked by the config rank: black soil, grassland and plains start at order 1, 3 and 5, and a
+// river moves one step toward the top, clamped to the ordered sheets. A flat river tile draws trees from packed
+// placement roots. Each root is two bytes, x and y, and the last bit of y is pine or broadleaf. A root is kept only
+// where that tile's receiver and its four river segments are magenta. For edge forming, overlay forest on a flat or
+// hill tile counts as forest, and so does a non-desert mountain. Flat forest edges cut corners, dent open line sides
+// and bump or add onto the touching flat non-forest tile. A hill uses the same corner, dent and bump rules by masking
+// its root placements. A hill or mountain tile draws its height sprite, then its trees from the pre-culled root sheets
+// packed on the same cells as the height sheets, using the same pick key as that sprite. Hill trees follow the overlay
+// forest marks, plus corner adds and bumps on a non-forest hill; mountains keep trees on every non-desert tile. Desert
+// tiles take no trees. hit() picks the tile under a world pixel, including a lifted hill or mountain. tell() prints
+// that tile and its eight neighbours. wood() flips the forest mark on a land tile and rebuilds the forest edges.
+// bench() paints the map in cache panes with no window and prints average times by tile category.
 
 class MapArt {
 public:
@@ -64,9 +68,12 @@ public:
     static const int C_H = 400;                                                     // cache pane height, px
     static const int F_N = 41;                                                      // forest sheets loaded for one rank slot
     static const int F_OY = 53;                                                     // forest stamp diamond centre y
+    static const int F_V = 16;                                                      // flat tree variants per kind
 
     bool load (const std::string &terr, const std::string &clim, const std::string &dat, const std::string &art,
         const std::string &mate, const std::string &tex, const std::string &bld, int bm = B_TW);
+    bool maps (const std::string &terr, const std::string &clim);
+    void crops (const uint8_t *on, const uint8_t *rgba, int cw, int ch, const int16_t *dx, const int16_t *dy);
     int draw (uint8_t *fr, int fw, int fh, int x, int y) const;
     void mini (uint8_t *px, int mw, int mh) const;
     void home (int &x, int &y) const;
@@ -158,7 +165,14 @@ private:
     int m_fn = 0;                                                                   // forest sheet cells on a side
     int m_nr = 0;                                                                   // ordered forest sheets loaded
     int m_sd = 1;                                                                   // forest placement seed
+    std::vector<uint8_t> m_fc;                                                      // root count per packed forest cell
+    std::vector<uint32_t> m_fi;                                                     // first packed root of each forest cell
+    std::vector<uint8_t> m_fp;                                                      // packed roots: x, y with kind in bit 7
     std::vector<Stamp> m_st;                                                        // packed forest cells, rank x sheet x cell
+    std::vector<int16_t> m_ux[2][F_V];                                              // flat tree dx, dy, pine then broadleaf
+    std::vector<uint8_t> m_uc[2][F_V];                                              // flat tree rgba
+    std::vector<int16_t> m_vx[2][F_V];                                              // flat shadow dx, dy
+    std::vector<uint8_t> m_va[2][F_V];                                              // flat shadow alpha
     std::vector<uint8_t> m_fk;                                                      // 0 none, 1 forest stamp, 2 edge stamp
     std::vector<uint8_t> m_fs;                                                      // ordered rank slot per tile
     std::vector<uint8_t> m_fa;                                                      // forest cut or dent, or edge add mask
@@ -167,6 +181,7 @@ private:
     std::vector<uint8_t> m_hw[4];                                                   // wide corner mask per hill foot pixel
     std::vector<uint8_t> m_hd[4];                                                   // dent mask per hill foot pixel
     std::vector<Stamp> m_rs;                                                        // river segment stamps, line x 4 flips
+    std::vector<Stamp> m_ms;                                                        // river mouth stamps, one per flip
     Stamp m_rq;                                                                     // river receiver stamp
     mutable std::vector<uint8_t> m_rb;                                              // receiver stamped, scratch for one pane
     mutable std::vector<int> m_rhv;                                                 // tiles whose receiver bit was set this pane
@@ -177,6 +192,18 @@ private:
     int m_rax[4] = {};                                                              // segment start anchor x per flip
     int m_ray[4] = {};                                                              // segment start anchor y per flip
     int m_rok = 0;                                                                  // 1 if river sheets loaded
+    std::vector<uint8_t> m_rm;                                                      // river allow bits, 1 where magenta
+    std::vector<uint8_t> m_mm;                                                      // mouth allow bits, 1 where magenta
+    std::vector<uint8_t> m_qm;                                                      // receiver allow bits, 1 where magenta
+    int m_qw = 0;                                                                   // receiver width
+    int m_qh = 0;                                                                   // receiver height
+    int m_rbw = 0;                                                                  // allow-bit bytes per river cell
+    std::vector<uint8_t> m_fon;                                                     // 1 if the tile has a farm stamp
+    std::vector<uint8_t> m_fpx;                                                     // farm stamp rgba, one cell per tile
+    std::vector<int16_t> m_fdx;                                                     // farm stamp left from tile centre
+    std::vector<int16_t> m_fdy;                                                     // farm stamp top from tile centre
+    int m_fcw = 0;                                                                  // farm stamp width
+    int m_fch = 0;                                                                  // farm stamp height
 
     bool fail (const std::string &e);
     bool bank (const std::string &path, Bank &b);
@@ -195,6 +222,8 @@ private:
     void tile (uint8_t *fr, int fw, int fh, int x, int y, const uint8_t *px, const uint8_t *rn) const;
     int rnd (uint8_t *fr, int fw, int fh, int x, int y) const;
     bool tload (const std::string &dir);
+    bool sload ();
+    bool marks (const std::string &ov, int mtn);
     bool fload (const std::string &ov);
     bool rload ();
     int rblit (uint8_t *fr, int fw, int fh, const Stamp &st, int cx, int cy) const;
@@ -207,10 +236,12 @@ private:
     void fprep ();
     void hmask ();
     int hkeep (int px, int py, int forest, int add, int bump, int cut, int dent) const;
-    int fput (uint8_t *fr, int fw, int fh, int r, int c, int cx, int cy) const;
+    int rkeep (int r, int c, int wx, int wy) const;
+    int fput (uint8_t *fr, int fw, int fh, int x, int y, int r, int c, int cx, int cy, std::vector<uint8_t> &mk) const;
     int fblit (uint8_t *fr, int fw, int fh, int slot, int tag, int r, int c, int cx, int cy) const;
     float th (int r, int c, int x, int y) const;
     int tput (uint8_t *fr, int fw, int fh, int x, int y, int r, int c, std::vector<uint8_t> &mk) const;
+    int cput (uint8_t *fr, int fw, int fh, int x, int y) const;
 };
 
 #endif // MAP_ART_H

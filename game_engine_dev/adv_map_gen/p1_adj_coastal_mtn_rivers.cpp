@@ -568,14 +568,16 @@ static bool paint_sec_river (
     const WB_2BMultiVec& seed,
     WB_B4MultiVec& dg,
     WB_QueXY& bfs_que,
-    WB_QueXY& visit_que) 
+    WB_QueXY& visit_que,
+    u16* out_x,
+    u16* out_y) 
 {
     const u32 su = static_cast<u32>(sid);
     const u32 border_off = mv.at(k_mv_bdr_off, su);
     const u32 border_n = mv.at(k_mv_bdr_off, su + 1u) - border_off;
     const u32 cst_off = mv.at(k_mv_cst_off, su);
     const u32 cst_n = mv.at(k_mv_cst_off, su + 1u) - cst_off;
-    if (border_n == 0u || cst_n == 0u) {
+    if (border_n == 0u || cst_n == 0u || out_x == nullptr || out_y == nullptr) {
         return false;
     }
     const u16 gen_bdr = next_flood_gen();
@@ -592,6 +594,8 @@ static bool paint_sec_river (
     if (!pick_coast_start(w, h, static_cast<i32>(cen_x), static_cast<i32>(cen_y), seed, cst_off, cst_n, &cst_x, &cst_y)) {
         return false;
     }
+    *out_x = cst_x;
+    *out_y = cst_y;
     const u16 gen_cen = next_flood_gen();
     if (!flood_one(terrain, sec_ov, w, h, sid, cen_x, cen_y, dg, gen_cen, bfs_que, visit_que)) {
         return false;
@@ -628,14 +632,22 @@ static u32 sweep_grey_pass (
     const WB_2BMultiVec& seed,
     WB_B4MultiVec& dg,
     WB_QueXY& bfs_que,
-    WB_QueXY& visit_que) 
+    WB_QueXY& visit_que,
+    u16* cst_x,
+    u16* cst_y) 
 {
     u32 path_n = 0;
     for (u32 si = 0; si < static_cast<u32>(sector_n); ++si) {
         if (mv.at(k_mv_grey, si) == 0u) {
             continue;
         }
-        if (paint_sec_river(riv, terrain, glob, sec_ov, w, h, static_cast<u16>(si), mv, seed, dg, bfs_que, visit_que)) {
+        u16 cx = 0;
+        u16 cy = 0;
+        if (paint_sec_river(riv, terrain, glob, sec_ov, w, h, static_cast<u16>(si), mv, seed, dg, bfs_que, visit_que, &cx, &cy)) {
+            if (cst_x != nullptr && cst_y != nullptr) {
+                cst_x[path_n] = cx;
+                cst_y[path_n] = cy;
+            }
             path_n++;
         } else {
             char msg[72];
@@ -653,7 +665,18 @@ static u32 sweep_grey_pass (
 P1_Adj_CoastalMtnRivers::P1_Adj_CoastalMtnRivers (const P1_RunPrm& prm) :
     m_prm(prm),
     m_valid_adjust(false),
-    m_path_n(0) {
+    m_path_n(0),
+    m_cst_x(nullptr),
+    m_cst_y(nullptr),
+    m_cst_n(0) {
+}
+
+P1_Adj_CoastalMtnRivers::~P1_Adj_CoastalMtnRivers () {
+    delete[] m_cst_x;
+    delete[] m_cst_y;
+    m_cst_x = nullptr;
+    m_cst_y = nullptr;
+    m_cst_n = 0;
 }
 
 bool P1_Adj_CoastalMtnRivers::adjust (
@@ -666,6 +689,11 @@ bool P1_Adj_CoastalMtnRivers::adjust (
 {
     m_valid_adjust = false;
     m_path_n = 0;
+    delete[] m_cst_x;
+    delete[] m_cst_y;
+    m_cst_x = nullptr;
+    m_cst_y = nullptr;
+    m_cst_n = 0;
     if (terrain == nullptr || riv == nullptr || !p1_map_size_ok(w, h)) {
         CMR_ABORT("adjust null terrain or riv or invalid map size");
     }
@@ -724,9 +752,15 @@ bool P1_Adj_CoastalMtnRivers::adjust (
     if (border_tot > seed.cap(k_seed_x_vid) || cst_tot > seed.cap(k_seed_y_vid)) {
         CMR_ABORT("adjust seed list exceeds multi vector cap");
     }
+    m_cst_x = new u16[grey_n];
+    m_cst_y = new u16[grey_n];
+    if (m_cst_x == nullptr || m_cst_y == nullptr) {
+        CMR_ABORT("adjust coast start alloc failed");
+    }
     m_path_n = sweep_grey_pass(
         terrain, w, h, riv, glob, sectors.m_ov, sector_n, mv, seed, dg,
-        bfs_que, visit_que);
+        bfs_que, visit_que, m_cst_x, m_cst_y);
+    m_cst_n = m_path_n;
     m_valid_adjust = true;
     return true;
 }
@@ -737,6 +771,24 @@ bool P1_Adj_CoastalMtnRivers::is_valid () const {
 
 u32 P1_Adj_CoastalMtnRivers::path_n () const {
     return m_path_n;
+}
+
+u32 P1_Adj_CoastalMtnRivers::cst_n () const {
+    return m_cst_n;
+}
+
+u16 P1_Adj_CoastalMtnRivers::cst_x (u32 i) const {
+    if (m_cst_x == nullptr || i >= m_cst_n) {
+        return 0;
+    }
+    return m_cst_x[i];
+}
+
+u16 P1_Adj_CoastalMtnRivers::cst_y (u32 i) const {
+    if (m_cst_y == nullptr || i >= m_cst_n) {
+        return 0;
+    }
+    return m_cst_y[i];
 }
 
 //================================================================================================================================

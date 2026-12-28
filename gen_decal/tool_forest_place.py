@@ -44,7 +44,7 @@ MIX_SL_COL = ("#9fd4ff", "#ffd27e")
 MIN_D2 = 4
 CFG_DIR = os.path.join (os.path.dirname (os.path.abspath (__file__)), "forest_place")
 CFG_EXT = ".fplacecfg"
-SHEET_DIR = os.path.join (CFG_DIR, "sheets")
+SHEET_DIR = "/home/w/Projects/img-content/forest_place"
 MIX_TAG = ("pine", "broad", "mixlo", "mixhi")
 CAN_W = 1400
 CAN_H = 860
@@ -525,6 +525,9 @@ def sheet_root (name):
 
 def sheet_file (name, den, mix, tag):
     return os.path.join (sheet_root (name), "d%d_%s_%s.png" % (den, MIX_TAG[mix], tag))
+
+def place_file (name, den, mix, tag):
+    return os.path.join (sheet_root (name), "d%d_%s_%s_place.png" % (den, MIX_TAG[mix], tag))
 
 def pack_cells (cells, n):
     cw, ch = canv_size ()
@@ -1285,6 +1288,7 @@ class ForestPlace:
             with open (os.path.join (root, "sheets.cfg"), "w", encoding="utf-8") as f:
                 cw, ch = canv_size ()
                 f.write ("sheet==%d\ncell_w==%d\ncell_h==%d\nseg==%d\n" % (n, cw, ch, int (self.m_sg.get ())))
+                f.write ("place==kind\n")
         finally:
             self.m_mix, self.m_den = mix0, den0
             self.m_spr.clear ()
@@ -1300,31 +1304,36 @@ class ForestPlace:
         jobs += [("dent%d" % side, side) for side in range (4)]
         jobs += [("bump%d" % side, side) for side in range (4)]
         for tag, arg in jobs:
-            cells = []
+            cells, places = [], []
             for r in range (n):
                 for c in range (n):
-                    cells.append (self.gen_cell (den, r, c, tag, arg))
+                    feet = self.cell_feet (den, r, c, tag, arg)
+                    seed = cell_seed (den, r, c, self.m_sd) + 17 * self.m_mix
+                    cells.append (forest_bake.bake (feet, seed, canv_size ()))
+                    places.append (forest_bake.place (feet, canv_size ()))
             pack_cells (cells, n).save (sheet_file (name, den, mix, tag))
+            pack_cells (places, n).save (place_file (name, den, mix, tag))
         self.m_spr.clear ()
+
+    def cell_feet (self, den, r, c, tag, arg):
+        if tag == "main":
+            return self.stamp_feet (den, r, c)
+        if tag.startswith ("add"):
+            return self.stamp_feet (den, r, c, arg)
+        if tag.startswith ("cut"):
+            return self.stamp_feet (den, r, c, arg, True)
+        if tag.startswith ("dent"):
+            return self.side_feet (den, r, c, arg)
+        feet, seen = [], set ()
+        for ft in self.side_feet (den, r, c, arg, True):
+            if ft[:2] not in seen:
+                seen.add (ft[:2])
+                feet.append (ft)
+        return feet
 
     def gen_cell (self, den, r, c, tag, arg):
         seed = cell_seed (den, r, c, self.m_sd) + 17 * self.m_mix
-        if tag == "main":
-            feet = self.stamp_feet (den, r, c)
-        elif tag.startswith ("add"):
-            feet = self.stamp_feet (den, r, c, arg)
-        elif tag.startswith ("cut"):
-            feet = self.stamp_feet (den, r, c, arg, True)
-        elif tag.startswith ("dent"):
-            feet = self.side_feet (den, r, c, arg)
-        else:
-            feet = []
-            seen = set ()
-            for ft in self.side_feet (den, r, c, arg, True):
-                if ft[:2] not in seen:
-                    seen.add (ft[:2])
-                    feet.append (ft)
-        return forest_bake.bake (feet, seed, canv_size ())
+        return forest_bake.bake (self.cell_feet (den, r, c, tag, arg), seed, canv_size ())
 
     def sheet_ok (self):
         path = os.path.join (sheet_root (self.m_cfg), "sheets.cfg")

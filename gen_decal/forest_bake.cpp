@@ -335,6 +335,31 @@ int ForestBake::bake (uint8_t *dst, int cw, int ch, const int32_t *feet, int nf,
     return 0;
 }
 
+int ForestBake::place (uint8_t *dst, int cw, int ch, int ps, int pt, int dw, int dh, const int32_t *feet, int nf) {
+    if (!dst || cw < 1 || ch < 1 || dw < 1 || dh < 1 || nf < 0 || (nf && !feet)) return -1;
+    const double cx = dw * 0.5, cy = dh * 0.5, hw = dw * 0.5, hh = dh * 0.5;
+    for (int y = 0; y < ch; y++) {
+        for (int x = 0; x < cw; x++) {
+            uint8_t *o = dst + ((size_t) y * (size_t) cw + (size_t) x) * 4;
+            const double tx = (double) (x - ps) + 0.5, ty = (double) (y - pt) + 0.5;
+            const int on = std::fabs (tx - cx) / hw + std::fabs (ty - cy) / hh <= 1.0;
+            o[0] = 255;
+            o[1] = on ? 255 : 0;
+            o[2] = 255;
+            o[3] = 255;
+        }
+    }
+    for (int i = 0; i < nf; i++) {
+        const int x = feet[i * 3], y = feet[i * 3 + 1];
+        if (x < 0 || y < 0 || x >= cw || y >= ch) continue;
+        uint8_t *o = dst + ((size_t) y * (size_t) cw + (size_t) x) * 4;
+        const uint8_t v = feet[i * 3 + 2] ? 1 : 0;
+        o[0] = o[1] = o[2] = v;
+        o[3] = 255;
+    }
+    return 0;
+}
+
 //================================================================================================================================
 //=> - C ABI -
 //================================================================================================================================
@@ -343,6 +368,11 @@ extern "C" int fb_bake (uint8_t *dst, int cw, int ch, const int32_t *feet, int n
     const int32_t *pmeta, int pn, const uint8_t *bsh, const int32_t *bmeta, int bn) {
     ForestBake b;
     return b.bake (dst, cw, ch, feet, nf, seed, psh, pmeta, pn, bsh, bmeta, bn);
+}
+
+extern "C" int fb_place (uint8_t *dst, int cw, int ch, int ps, int pt, int dw, int dh, const int32_t *feet, int nf) {
+    ForestBake b;
+    return b.place (dst, cw, ch, ps, pt, dw, dh, feet, nf);
 }
 
 //================================================================================================================================

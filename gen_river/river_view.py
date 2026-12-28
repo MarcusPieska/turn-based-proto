@@ -1,5 +1,5 @@
 #================================================================================================================================#
-#=> - River centre lines: generate and review plain segments, texture them, and toggle a 16x16 river board -
+#=> - River centre lines: generate, review, texture, bake mouth sprites, and toggle a 16x16 river board -
 #================================================================================================================================#
 
 import math
@@ -132,8 +132,9 @@ def write_cfg (path, d):
     with open(path, "w", encoding="utf-8") as f:
         for k in (
             "kind", "water", "beach", "back", "grid", "anchor", "zoom", "board_zoom", "line",
-            "river_width", "river_rad", "river_skip", "river_comp", "river_rough", "river_drama", "river_margin",
-            "stream_width", "stream_rad", "stream_skip", "stream_comp", "stream_rough", "stream_drama", "stream_margin"):
+            "river_width", "river_rad", "river_skip", "river_mouth", "river_comp", "river_rough", "river_drama",
+            "river_margin", "stream_width", "stream_rad", "stream_skip", "stream_mouth", "stream_comp", "stream_rough",
+            "stream_drama", "stream_margin"):
             f.write("%s==%s\n" % (k, d[k]))
 
 def list_tex ():
@@ -423,11 +424,12 @@ def blend_rgb (src, dst, alpha):
         (src[1] * alpha + dst[1] * (255 - alpha) + 127) // 255,
         (src[2] * alpha + dst[2] * (255 - alpha) + 127) // 255)
 
-def paint_view (pts, rad, water, beach, back, pct, skips=None):
+def paint_view (pts, rad, water, beach, back, pct, skips=None, mouth=None):
     mw, mh = VX1 - VX0, VY1 - VY0
     rgb = [[tex_at(back, mx, my) for mx in range(VX0, VX1)] for my in range(VY0, VY1)]
-    draw_recv(rgb, (pts[0], pts[-1]), rad, water, beach, VX0, VY0, VX1, VY1, False)
-    draw_bands(rgb, pts, rad, skips or [0, 0, 0, 0], water, beach, VX0, VY0, VX1, VY1, False)
+    recs = (pts[0],) if mouth is not None else (pts[0], pts[-1])
+    draw_recv(rgb, recs, rad, water, beach, VX0, VY0, VX1, VY1, False)
+    draw_bands(rgb, pts, rad, skips or [0, 0, 0, 0], water, beach, VX0, VY0, VX1, VY1, False, mouth)
     im = Image.new("RGB", (mw, mh))
     im.putdata([rgb[y][x] for y in range(mh) for x in range(mw)])
     scale = max(1, int(pct) // 100)
@@ -486,11 +488,11 @@ def densify_path (pts, step=1.0):
     out.append((pts[-1][0], pts[-1][1], total))
     return out, total
 
-def debug_circles (pts, rad, skips):
+def debug_circles (pts, rad, skips, mouth=None):
     rad = max(RAD_MIN, int(rad))
     samples, _total = densify_path(pts, 1.0)
     out = []
-    recs = (pts[0], pts[-1]) if len(pts) >= 2 else ()
+    recs = ((pts[0],) if mouth is not None else (pts[0], pts[-1])) if len(pts) >= 2 else ()
     for ri, (x, y) in enumerate(recs):
         for band in range(N_BAND):
             draw_r = rad - band
@@ -501,10 +503,11 @@ def debug_circles (pts, rad, skips):
         draw_r = rad - band
         if draw_r < 0:
             break
-        skip = band_skip(skips, draw_r, rad)
+        skip_a = band_skip(skips, draw_r, rad)
+        skip_b = band_skip(mouth if mouth is not None else skips, draw_r, rad)
         n = len(samples)
         for i, (x, y, _arc) in enumerate(samples):
-            if i < skip or i >= n - skip:
+            if i < skip_a or i >= n - skip_b:
                 continue
             out.append((x, y, draw_r, i, n, 0))
     return out
@@ -557,7 +560,7 @@ def draw_recv (rgb, recs, rad, water, beach, x0, y0, x1, y1, arr):
                 break
             stamp_one(rgb, x, y, draw_r, band, water, beach, x0, y0, x1, y1, arr, set())
 
-def draw_bands (rgb, pts, rad, skips, water, beach, x0, y0, x1, y1, arr):
+def draw_bands (rgb, pts, rad, skips, water, beach, x0, y0, x1, y1, arr, mouth=None):
     if len(pts) < 2:
         return
     rad = max(RAD_MIN, int(rad))
@@ -566,11 +569,12 @@ def draw_bands (rgb, pts, rad, skips, water, beach, x0, y0, x1, y1, arr):
         draw_r = rad - band
         if draw_r < 0:
             break
-        skip = band_skip(skips, draw_r, rad)
+        skip_a = band_skip(skips, draw_r, rad)
+        skip_b = band_skip(mouth if mouth is not None else skips, draw_r, rad)
         n = len(samples)
         cover = set()
         for i, (x, y, _arc) in enumerate(samples):
-            if i < skip or i >= n - skip:
+            if i < skip_a or i >= n - skip_b:
                 continue
             stamp_one(rgb, x, y, draw_r, band, water, beach, x0, y0, x1, y1, arr, cover)
 
@@ -578,11 +582,11 @@ def stamp_circle (rgb, x, y, draw_r, rad, water, beach, cover):
     band = max(0, min(N_BAND - 1, int(rad) - int(draw_r)))
     stamp_one(rgb, x, y, draw_r, band, water, beach, VX0, VY0, VX1, VY1, False, cover)
 
-def paint_debug (pts, rad, skips, water, beach, back, pct, upto):
+def paint_debug (pts, rad, skips, water, beach, back, pct, upto, mouth=None):
     mw, mh = VX1 - VX0, VY1 - VY0
     rgb = [[tex_at(back, mx, my) for mx in range(VX0, VX1)] for my in range(VY0, VY1)]
     rad = max(RAD_MIN, int(rad))
-    circles = debug_circles(pts, rad, skips)
+    circles = debug_circles(pts, rad, skips, mouth)
     drawn = max(0, min(int(upto), len(circles)))
     cover, cur_r, cur_k = set(), None, None
     for i in range(drawn):
@@ -630,7 +634,7 @@ def sheet_recv (cell, recs, rad, water, beach):
                 break
             sheet_stamp(cell, x, y, draw_r, band, water, beach, set())
 
-def sheet_bands (cell, pts, rad, skips, water, beach):
+def sheet_bands (cell, pts, rad, skips, water, beach, mouth=None):
     if len(pts) < 2:
         return
     rad = max(RAD_MIN, int(rad))
@@ -639,11 +643,12 @@ def sheet_bands (cell, pts, rad, skips, water, beach):
         draw_r = rad - band
         if draw_r < 0:
             break
-        skip = band_skip(skips, draw_r, rad)
+        skip_a = band_skip(skips, draw_r, rad)
+        skip_b = band_skip(mouth if mouth is not None else skips, draw_r, rad)
         n = len(samples)
         cover = set()
         for i, (x, y, _arc) in enumerate(samples):
-            if i < skip or i >= n - skip:
+            if i < skip_a or i >= n - skip_b:
                 continue
             sheet_stamp(cell, x, y, draw_r, band, water, beach, cover)
 
@@ -652,10 +657,19 @@ def blank_cell (w, h):
     cell[:, :] = MAG
     return cell
 
-def make_seg (pts, rad, skips, water, beach):
+def make_seg (pts, rad, skips, water, beach, mouth=None):
     cell = blank_cell(CELL_W, CELL_H)
-    sheet_bands(cell, pts, rad, skips, water, beach)
+    sheet_bands(cell, pts, rad, skips, water, beach, mouth)
     return cell
+
+def pick_mouth (ids):
+    pool = list(ids)
+    random.shuffle(pool)
+    if not pool:
+        return []
+    while len(pool) < 4:
+        pool.append(ids[len(pool) % len(ids)])
+    return [(pool[0], 0), (pool[1], 1), (pool[2], 2), (pool[3], 3)]
 
 def make_recv (rad, water, beach):
     rad = max(RAD_MIN, int(rad))
@@ -705,6 +719,21 @@ def bake_kind (root, kind, ids, rad, skips, water, beach, tex_w, tex_b):
             f.write("cell==%d %d %d %d %.3f %.3f %.3f %.3f\n" % row)
     return rows * cols
 
+def bake_mouth (root, kind, picks, rad, skips, mouth, water, beach):
+    sheet = blank_cell(4 * CELL_W, CELL_H)
+    inv = []
+    for col, (n, flip) in enumerate(picks):
+        pts = flip_pts(load_line(n)["pts"], flip & 1, flip >> 1)
+        cell = make_seg(pts, rad, skips, water, beach, mouth)
+        sheet[0:CELL_H, col * CELL_W:(col + 1) * CELL_W] = cell
+        inv.append((0, col, n, flip, pts[0][0] + OX, pts[0][1] + OY, pts[-1][0] + OX, pts[-1][1] + OY))
+    Image.fromarray(sheet, "RGBA").save(os.path.join(root, kind + "_mouth.png"))
+    with open(os.path.join(root, kind + "_mouth.inv"), "w", encoding="utf-8") as f:
+        f.write("# row col line flip start_x start_y end_x end_y\n")
+        for row in inv:
+            f.write("cell==%d %d %d %d %.3f %.3f %.3f %.3f\n" % row)
+    return len(picks)
+
 def bake_sheets (name, kinds, water, beach, tex_w, tex_b):
     root = sheet_root(name)
     os.makedirs(root, exist_ok=True)
@@ -713,7 +742,7 @@ def bake_sheets (name, kinds, water, beach, tex_w, tex_b):
         f.write("cell_w==%d\ncell_h==%d\n" % (CELL_W, CELL_H))
         f.write("water==%s\nbeach==%s\n" % (tex_w, tex_b))
         f.write("magenta==255,0,255\n")
-        for kind, rad, skips in kinds:
+        for kind, rad, skips, mouth, picks in kinds:
             ids = active_ids(kind)
             if not ids:
                 continue
@@ -721,6 +750,12 @@ def bake_sheets (name, kinds, water, beach, tex_w, tex_b):
             f.write("%s_rad==%d\n%s_skip==%s\n%s_n==%d\n%s_cells==%d\n" % (
                 kind, rad, kind, skip_txt(skips), kind, len(ids), kind, n))
             done.append("%s %d" % (kind, n))
+            if picks:
+                m = bake_mouth(root, kind, picks, rad, skips, mouth, water, beach)
+                f.write("%s_mouth==%s\n%s_mouth_n==%d\n%s_mouth_pick==%s\n" % (
+                    kind, skip_txt(mouth), kind, m, kind,
+                    ",".join("%d:%d" % (n, flip) for n, flip in picks)))
+                done.append("%s mouth %d" % (kind, m))
     return root, done
 
 def paint_board (fo, lines, rad, water, beach, back, pct, skips=None):
@@ -762,7 +797,9 @@ class RiverView:
         for src in KIND_DEF:
             item = dict(src)
             item["skip"] = list(src["skip"])
+            item["mouth"] = list(src["skip"])
             self.m_kp.append(item)
+        self.m_mouth = [[], []]
         self.m_used = dict(KIND_DEF[0])
         self.m_rev = None
         self.m_cfg = ""
@@ -783,6 +820,7 @@ class RiverView:
         self.m_marg = tk.IntVar(value=KIND_DEF[0]["marg"])
         self.m_rad = tk.IntVar(value=KIND_DEF[0]["rad"])
         self.m_skipw = None
+        self.m_mouthw = None
         self.m_grid = tk.IntVar(value=1)
         self.m_anch = tk.IntVar(value=1)
         self.build_top()
@@ -888,6 +926,7 @@ class RiverView:
             bar, from_=RAD_MIN, to=RAD_MAX, resolution=1, orient=tk.HORIZONTAL, length=120, variable=self.m_rad,
             label="Radius", command=self.on_tex).pack(side=tk.LEFT, padx=6)
         tk.Button(bar, text="Ends", width=8, command=self.on_skip).pack(side=tk.LEFT, padx=6)
+        tk.Button(bar, text="Mouth", width=8, command=self.on_mouth).pack(side=tk.LEFT, padx=6)
         tk.Checkbutton(bar, text="Grid", variable=self.m_grid, command=self.on_tex).pack(side=tk.LEFT, padx=4)
         tk.Checkbutton(bar, text="Anchors", variable=self.m_anch, command=self.on_tex).pack(side=tk.LEFT, padx=4)
         zbar = tk.Frame(self.m_texf)
@@ -920,6 +959,7 @@ class RiverView:
             bar, text=self.zoom_txt(self.m_bz), font=("TkDefaultFont", 14, "bold"), width=12, anchor=tk.W)
         self.m_bzl.pack(side=tk.LEFT, padx=10)
         tk.Button(bar, text="Ends", width=8, command=self.on_skip).pack(side=tk.LEFT, padx=6)
+        tk.Button(bar, text="Mouth", width=8, command=self.on_mouth).pack(side=tk.LEFT, padx=6)
         tk.Checkbutton(bar, text="Grid", variable=self.m_grid, command=self.on_tex).pack(side=tk.LEFT, padx=4)
         tk.Checkbutton(bar, text="Anchors", variable=self.m_anch, command=self.on_tex).pack(side=tk.LEFT, padx=4)
         tk.Button(bar, text="Clear", width=8, command=self.on_clear).pack(side=tk.LEFT, padx=8)
@@ -951,6 +991,7 @@ class RiverView:
         tk.Button(bar, text="Step", width=8, command=self.on_debug_step).pack(side=tk.LEFT, padx=6)
         tk.Button(bar, text="Reset", width=8, command=self.on_debug_reset).pack(side=tk.LEFT, padx=2)
         tk.Button(bar, text="Ends", width=8, command=self.on_skip).pack(side=tk.LEFT, padx=6)
+        tk.Button(bar, text="Mouth", width=8, command=self.on_mouth).pack(side=tk.LEFT, padx=6)
         tk.Button(bar, text="Zoom -", width=8, command=self.on_dzoom_out).pack(side=tk.LEFT, padx=(12, 2))
         tk.Button(bar, text="Zoom +", width=8, command=self.on_dzoom_in).pack(side=tk.LEFT, padx=2)
         self.m_dzl = tk.Label(
@@ -969,7 +1010,10 @@ class RiverView:
         self.m_dc.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
 
     def line_labs (self):
-        return ["Generate"] + [raw_name(n) for n in list_raw()]
+        labs = ["Generate"] + [raw_name(n) for n in list_raw()]
+        if self.m_mouth[self.m_kind]:
+            labs += ["mouth-%d" % i for i in range(len(self.m_mouth[self.m_kind]))]
+        return labs
 
     def zoom_txt (self, pct):
         return "Zoom %d%%" % pct
@@ -1005,6 +1049,9 @@ class RiverView:
 
     def tex_line (self):
         lab = self.m_lv.get()
+        mouth = self.tex_mouth()
+        if mouth is not None:
+            return mouth, True, self.m_kp[self.m_kind]["width"]
         if lab == "Generate" or not lab:
             return self.m_pts, True, self.m_kp[self.m_kind]["width"]
         mid = lab[len(CFG_PRE):-len(RAW_EXT)]
@@ -1021,9 +1068,11 @@ class RiverView:
             "grid": "true" if self.m_grid.get() else "false", "anchor": "true" if self.m_anch.get() else "false",
             "zoom": str(self.m_zp), "board_zoom": str(self.m_bz), "line": self.m_lv.get(),
             "river_width": str(r["width"]), "river_rad": str(r["rad"]), "river_skip": skip_txt(r["skip"]),
+            "river_mouth": skip_txt(r["mouth"]),
             "river_comp": str(r["comp"]), "river_rough": "%.6f" % r["rough"], "river_drama": "%.6f" % r["drama"],
             "river_margin": str(r["marg"]),
             "stream_width": str(s["width"]), "stream_rad": str(s["rad"]), "stream_skip": skip_txt(s["skip"]),
+            "stream_mouth": skip_txt(s["mouth"]),
             "stream_comp": str(s["comp"]), "stream_rough": "%.6f" % s["rough"], "stream_drama": "%.6f" % s["drama"],
             "stream_margin": str(s["marg"])}
 
@@ -1033,6 +1082,7 @@ class RiverView:
             src["width"] = int(float(d.get(key + "_width", src["width"])))
             src["rad"] = max(RAD_MIN, min(RAD_MAX, int(float(d.get(key + "_rad", src["rad"])))))
             src["skip"] = parse_skip(d.get(key + "_skip", "0,0,0,0"))
+            src["mouth"] = parse_skip(d.get(key + "_mouth", skip_txt(src["skip"])))
             src["comp"] = int(float(d.get(key + "_comp", src["comp"])))
             src["rough"] = float(d.get(key + "_rough", src["rough"]))
             src["drama"] = float(d.get(key + "_drama", src["drama"]))
@@ -1052,6 +1102,7 @@ class RiverView:
         self.m_bz = bz if bz in ZOOM_PCT else self.m_bz
         if d.get("line"):
             self.m_lv.set(d["line"])
+        self.pick_mouths()
         self.push_kind()
         self.m_zl.config(text=self.zoom_txt(self.m_zp))
         self.m_bzl.config(text=self.zoom_txt(self.m_bz))
@@ -1060,6 +1111,8 @@ class RiverView:
         name = latest_cfg()
         if name:
             self.load_cfg(name)
+        else:
+            self.pick_mouths()
 
     def load_cfg (self, name):
         path = cfg_path(name)
@@ -1069,6 +1122,10 @@ class RiverView:
         self.m_cfg = name
         self.m_cv.set(name)
         self.m_cd.config(values=list_cfgs())
+        if hasattr(self, "m_ld"):
+            self.m_ld.config(values=self.line_labs())
+        if hasattr(self, "m_dld"):
+            self.m_dld.config(values=self.line_labs())
         self.on_gen()
         self.on_tex()
 
@@ -1081,9 +1138,10 @@ class RiverView:
         self.pull_kind()
         name = self.m_cfg or "river"
         kinds = []
+        self.pick_mouths()
         for i, key in enumerate(KIND_KEY):
             src = self.m_kp[i]
-            kinds.append((key, int(src["rad"]), list(src["skip"])))
+            kinds.append((key, int(src["rad"]), list(src["skip"]), list(src["mouth"]), list(self.m_mouth[i])))
         self.m_kl.config(text="sheet %s" % name)
         self.m_root.update_idletasks()
         root, done = bake_sheets(
@@ -1093,6 +1151,10 @@ class RiverView:
             self.m_kl.config(text="sheet %s  %s" % (name, "  ".join(done)))
         else:
             self.m_kl.config(text="sheet %s  no active lines" % name)
+        if hasattr(self, "m_ld"):
+            self.m_ld.config(values=self.line_labs())
+        if hasattr(self, "m_dld"):
+            self.m_dld.config(values=self.line_labs())
         return root
 
     def on_save (self):
@@ -1105,15 +1167,45 @@ class RiverView:
         self.m_cv.set(name)
         self.m_cd.config(values=list_cfgs())
 
+    def pick_mouths (self):
+        for i, key in enumerate(KIND_KEY):
+            ids = active_ids(key)
+            cur = self.m_mouth[i]
+            ok = cur and all(n in ids and 0 <= flip < 4 for n, flip in cur)
+            if not ok:
+                self.m_mouth[i] = pick_mouth(ids)
+
+    def tex_mouth (self):
+        lab = self.m_lv.get()
+        if not lab.startswith("mouth-"):
+            return None
+        mid = lab[6:]
+        if not mid.isdigit():
+            return None
+        ix = int(mid)
+        picks = self.m_mouth[self.m_kind]
+        if ix < 0 or ix >= len(picks):
+            return None
+        n, flip = picks[ix]
+        return flip_pts(load_line(n)["pts"], flip & 1, flip >> 1)
+
     def on_skip (self):
-        if self.m_skipw is not None and self.m_skipw.winfo_exists():
-            self.m_skipw.lift()
+        self.band_win("skip", "End skip")
+
+    def on_mouth (self):
+        self.band_win("mouth", "Mouth skip")
+
+    def band_win (self, key, title):
+        slot = "m_skipw" if key == "skip" else "m_mouthw"
+        cur = getattr(self, slot)
+        if cur is not None and cur.winfo_exists():
+            cur.lift()
             return
         rad = max(RAD_MIN, int(self.m_rad.get()))
         win = tk.Toplevel(self.m_root)
-        win.title("End skip")
-        self.m_skipw = win
-        skips = self.m_kp[self.m_kind]["skip"]
+        win.title(title)
+        setattr(self, slot, win)
+        skips = self.m_kp[self.m_kind][key]
         ents = []
         for i in range(N_BAND):
             draw_r = rad - i
@@ -1132,8 +1224,8 @@ class RiverView:
                     out.append(max(0, int(skips[i])))
             while len(out) < N_BAND:
                 out.append(0)
-            self.m_kp[self.m_kind]["skip"] = out
-            self.m_skipw = None
+            self.m_kp[self.m_kind][key] = out
+            setattr(self, slot, None)
             win.destroy()
             self.on_tex()
         tk.Button(win, text="Apply", width=8, command=apply).grid(row=N_BAND, column=0, columnspan=2, pady=8)
@@ -1318,6 +1410,12 @@ class RiverView:
 
     def debug_line (self):
         lab = self.m_dlv.get()
+        if lab.startswith("mouth-") and lab[6:].isdigit():
+            ix = int(lab[6:])
+            picks = self.m_mouth[self.m_kind]
+            if 0 <= ix < len(picks):
+                n, flip = picks[ix]
+                return flip_pts(load_line(n)["pts"], flip & 1, flip >> 1)
         if lab == "Generate" or not lab:
             return self.m_pts
         mid = lab[len(CFG_PRE):-len(RAW_EXT)]
@@ -1325,12 +1423,17 @@ class RiverView:
             return self.m_pts
         return load_line(int(mid))["pts"]
 
+    def debug_mouth (self):
+        lab = self.m_dlv.get()
+        return self.m_kp[self.m_kind]["mouth"] if lab.startswith("mouth-") else None
+
     def on_debug_reset (self, _v=None):
         self.m_ds = 0
         self.show_debug()
 
     def on_debug_step (self):
-        circles = debug_circles(self.debug_line(), int(self.m_rad.get()), self.m_kp[self.m_kind]["skip"])
+        circles = debug_circles(
+            self.debug_line(), int(self.m_rad.get()), self.m_kp[self.m_kind]["skip"], self.debug_mouth())
         if self.m_ds < len(circles):
             self.m_ds += 1
         self.show_debug()
@@ -1357,14 +1460,14 @@ class RiverView:
             return
         im, circles = paint_debug(
             pts, rad, self.m_kp[self.m_kind]["skip"], self.tex_im(self.m_wv.get()), self.tex_im(self.m_bv.get()),
-            self.tex_im(self.m_kvb.get()), self.m_dz, self.m_ds)
+            self.tex_im(self.m_kvb.get()), self.m_dz, self.m_ds, self.debug_mouth())
         self.m_dph = ImageTk.PhotoImage(im)
         self.m_dc.create_image(TPAD, TPAD, image=self.m_dph, anchor=tk.NW)
         if self.m_grid.get():
-            self.diamond(self.m_dc, 0, 0, self.to_dx, DIAM_T)
-            self.diamond(self.m_dc, RUN, RISE, self.to_dx, DIAM_T)
+            self.diamond(self.m_dc, pts[0][0], pts[0][1], self.to_dx, DIAM_T)
+            self.diamond(self.m_dc, pts[-1][0], pts[-1][1], self.to_dx, DIAM_T)
         if self.m_anch.get():
-            for cx, cy in ((0, 0), (RUN, RISE)):
+            for cx, cy in (pts[0], pts[-1]):
                 x, y = self.to_dx(cx, cy)
                 self.m_dc.create_oval(x - 3, y - 3, x + 3, y + 3, fill=CENT, outline=CENT)
         self.m_dc.config(scrollregion=(0, 0, im.size[0] + TPAD * 2, im.size[1] + TPAD * 2))
@@ -1406,16 +1509,17 @@ class RiverView:
         if len(pts) < 2:
             self.m_ts.config(text="no line")
             return
+        mouth = self.m_kp[self.m_kind]["mouth"] if self.tex_mouth() is not None else None
         im = paint_view(
             pts, int(self.m_rad.get()), self.tex_im(self.m_wv.get()), self.tex_im(self.m_bv.get()),
-            self.tex_im(self.m_kvb.get()), self.m_zp, self.m_kp[self.m_kind]["skip"])
+            self.tex_im(self.m_kvb.get()), self.m_zp, self.m_kp[self.m_kind]["skip"], mouth)
         self.m_tph = ImageTk.PhotoImage(im)
         self.m_tc.create_image(TPAD, TPAD, image=self.m_tph, anchor=tk.NW)
         if self.m_grid.get():
-            self.diamond(self.m_tc, 0, 0, self.to_tx, DIAM_T)
-            self.diamond(self.m_tc, RUN, RISE, self.to_tx, DIAM_T)
+            self.diamond(self.m_tc, pts[0][0], pts[0][1], self.to_tx, DIAM_T)
+            self.diamond(self.m_tc, pts[-1][0], pts[-1][1], self.to_tx, DIAM_T)
         if self.m_anch.get():
-            for cx, cy in ((0, 0), (RUN, RISE)):
+            for cx, cy in (pts[0], pts[-1]):
                 x, y = self.to_tx(cx, cy)
                 self.m_tc.create_oval(x - 3, y - 3, x + 3, y + 3, fill=CENT, outline=CENT)
         if not active:

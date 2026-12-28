@@ -10,6 +10,7 @@ line==raw-river-001.cfg
 river_width==8
 river_rad==5
 river_skip==6,5,4,0
+river_mouth==6,5,4,0
 river_comp==2
 river_rough==0.600000
 river_drama==0.040000
@@ -17,6 +18,7 @@ river_margin==12
 stream_width==2
 stream_rad==4
 stream_skip==0,0,0,0
+stream_mouth==0,0,0,0
 stream_comp==6
 stream_rough==0.900000
 stream_drama==0.180000
