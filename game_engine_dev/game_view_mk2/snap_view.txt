@@ -1,0 +1,7 @@
+# save  r  c  zoom  grid
+# save is a turn, a stem, or a path under /home/w/Projects/game-saves
+# r c are tile row and column; zoom is 50-200; grid is 0 or 1
+200 358 151 150 0
+200 358 151 150 1
+1000 358 151 200 0
+1000 275 285 200 0

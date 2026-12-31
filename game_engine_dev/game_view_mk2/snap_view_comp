@@ -1,0 +1,26 @@
+#!/bin/bash
+set -e
+
+cd "$(dirname "$0")"
+
+GE=..
+M8=../../exp_blend/blend_mk8
+INC="-I$GE -I$GE/art_noise -I$GE/map_loader -I$GE/adv_map_gen -Idia_blend -I$M8 -I$GE/game -I$GE/misc -I$GE/dyn_state"
+INC="$INC -I$GE/data_io -I$GE/static_state -I$GE/city -I$GE/city/assessor -I$GE/city/effector -I$GE/gen_bit_banks"
+INC="$INC -I$GE/log_dbg -I$GE/ai_pathing/walk_general -I$GE/ai_pathing/walk_cities -I$GE/ai_proc -I$GE/event_scheduler"
+INC="$INC -I$GE/events_war_mng -I$GE/simple_map_gen -I$GE/gen_effector -I$GE/ai_pathing/walk_target"
+CXXFLAGS="-std=c++17 -O2 -Wall -Wextra -ffunction-sections -fdata-sections"
+LIB_SO="$GE/data_io/runtime_static_loader_lib.so"
+LOG_SO="$GE/log_dbg/log_dbg.so"
+ART="map_art_view.cpp $GE/art_noise/art_noise.cpp $GE/map_loader/map_loader.cpp $GE/map_loader/map_terrain_data.cpp"
+ART="$ART $GE/map_loader/map_terrain_validate.cpp dia_blend/dia_map.cpp dia_blend/dia_grid.cpp dia_blend/dia_corn.cpp"
+ART="$ART dia_blend/dia_pat.cpp dia_blend/dia_dat15.cpp dia_blend/dia_sisj.cpp dia_blend/dia_rim.cpp"
+ART="$ART $M8/mk8_tw_blend.cpp $M8/mk8_jw_blend.cpp"
+GAME="$GE/game/game_array_simple.cpp $GE/game/tile_imp_helper.cpp $GE/game/std_add_helper.cpp $GE/game/runtime_trace_dbg.cpp"
+GAME="$GAME $GE/game/game_io.cpp $GE/dyn_state/unit_add_vector.cpp $GE/gen_bit_banks/general_bit_bank.cpp"
+SDL="$(sdl2-config --libs) -lSDL2_image -lpng -lz"
+
+g++ $CXXFLAGS $INC $(sdl2-config --cflags) -o snap_view_tester snap_view.cpp $ART $GAME $SDL -ldl $LIB_SO $LOG_SO \
+    -Wl,-rpath,'$ORIGIN/../data_io' -Wl,-rpath,'$ORIGIN/../log_dbg' -Wl,--gc-sections -Wl,--allow-shlib-undefined
+
+echo "built ./snap_view_tester"

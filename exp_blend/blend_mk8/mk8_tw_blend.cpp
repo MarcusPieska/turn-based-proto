@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstdlib>
 #include <cstring>
 #include <fstream>
 
@@ -162,10 +163,19 @@ bool Mk8Tw::ld_map (const std::string &terr, const std::string &clim) {
     int cw = 0, ch = 0;
     std::vector<uint8_t> rgb;
     if (!rd_ppm(clim, cw, ch, rgb) || cw != m_w || ch != m_h) return fail("climate " + clim);
+    std::vector<uint8_t> cl((size_t)m_w * m_h);
+    for (size_t i = 0; i < cl.size(); i++) cl[i] = climate_from_rgb(rgb[i * 3], rgb[i * 3 + 1], rgb[i * 3 + 2], nullptr);
+    return ld_map(m_w, m_h, td.data(), cl.data());
+}
+
+bool Mk8Tw::ld_map (int w, int h, const uint8_t *terr, const uint8_t *clim) {
+    if (w < 1 || h < 1 || !terr || !clim) return fail("map");
+    m_w = w;
+    m_h = h;
     const size_t n = (size_t)m_w * m_h;
     m_ti.assign(n, 0);
-    for (size_t i = 0; i < n; i++)
-        m_ti[i] = (uint8_t)ter_of(td.data()[i], climate_from_rgb(rgb[i * 3], rgb[i * 3 + 1], rgb[i * 3 + 2], nullptr));
+    for (size_t i = 0; i < n; i++) m_ti[i] = (uint8_t)ter_of(terr[i], clim[i]);
+    m_ff.clear();
     m_x0 = -m_h * U_DX;
     m_x1 = m_w * U_DX;
     m_y0 = -U_DY;
@@ -173,8 +183,34 @@ bool Mk8Tw::ld_map (const std::string &terr, const std::string &clim) {
     m_ox = U_DX * (m_h + 1);
     m_oy = U_DY * (1 - m_h);
     jtab();
+    ld_fm(nullptr);
     m_err.clear();
     return true;
+}
+
+bool Mk8Tw::ld_fc (const uint8_t *px, int nk, int nv, int cw, int ch, int ox, int oy) {
+    if (!px || nk < 1 || nv < 1 || cw < 1 || ch < 1) return fail("farm cells");
+    m_fnk = nk;
+    m_fnv = nv;
+    m_fcw = cw;
+    m_fch = ch;
+    m_fox = ox;
+    m_foy = oy;
+    m_fc.assign(px, px + (size_t)nk * nv * cw * ch * 4);
+    return true;
+}
+
+void Mk8Tw::ld_fm (const uint8_t *fm) {
+    if (m_w < 1 || m_h < 1) return;
+    m_pw = m_w + 2;
+    m_ff.assign((size_t)m_pw * (m_h + 2), 0);
+    if (!fm) return;
+    for (int r = 0; r < m_h; r++) memcpy(&m_ff[(size_t)(r + 1) * m_pw + 1], fm + (size_t)r * m_w, (size_t)m_w);
+}
+
+void Mk8Tw::fnb (int on, int lm) {
+    m_fnb = on ? 1 : 0;
+    m_flm = lm < 0 ? 0 : lm > 100 ? 100 : lm;
 }
 
 void Mk8Tw::home (int &x, int &y) const {
@@ -481,6 +517,264 @@ int Mk8Tw::draw (uint8_t *fr, int fw, int fh, int x, int y, int md) {
             const int r = (v - u) / 2, c = (v + u) / 2;
             if (r < 0 || c < 0 || r >= m_h || c >= m_w) continue;
             m_nk += tile(fr, fw, fh, x, y, r, c, md);
+            m_nt++;
+        }
+    return m_nt;
+}
+
+//================================================================================================================================
+//=> - Mk8Tw: farm -
+//================================================================================================================================
+
+void Mk8Tw::fcol (int pr, int pc, int wx, int wy, int ter, uint8_t *o) const {
+    const size_t b = ((size_t)fmd(wy + m_oy, X_H) * X_SW + fmd(wx + m_ox, X_W)) * 3;
+    const uint8_t *nat = m_tb[ter] + b;
+    o[0] = nat[0];
+    o[1] = nat[1];
+    o[2] = nat[2];
+    if (m_fnb || m_fc.empty() || m_ff.empty() || pr < 1 || pc < 1 || pr > m_h || pc > m_w) return;
+    const uint8_t k = m_ff[(size_t)pr * m_pw + pc];
+    if (k < 1 || k > m_fnk) return;
+    const int r = pr - 1, c = pc - 1, vr = (r * 17 + c * 3) % m_fnv;
+    if (!fwet(r, c)) return;
+    const int fx = wx - (c - r) * U_DX + m_fox, fy = wy - (c + r) * U_DY + m_foy;
+    if (fx < 0 || fy < 0 || fx >= m_fcw || fy >= m_fch) return;
+    const uint8_t *p = &m_fc[(((size_t)(k - 1) * m_fnv + vr) * m_fch + fy) * m_fcw * 4 + (size_t)fx * 4];
+    const int a = p[3];
+    if (!a) return;
+    if (a >= 255) {
+        o[0] = p[0];
+        o[1] = p[1];
+        o[2] = p[2];
+        return;
+    }
+    const int ia = 255 - a;
+    o[0] = (uint8_t)((o[0] * ia + p[0] * a + 127) / 255);
+    o[1] = (uint8_t)((o[1] * ia + p[1] * a + 127) / 255);
+    o[2] = (uint8_t)((o[2] * ia + p[2] * a + 127) / 255);
+}
+
+void Mk8Tw::fovr (int r, int c, int wx, int wy, uint8_t *o) const {
+    if (m_fc.empty() || m_ff.empty() || r < 0 || c < 0 || r >= m_h || c >= m_w) return;
+    const uint8_t k = m_ff[(size_t)(r + 1) * m_pw + c + 1];
+    if (k < 1 || k > m_fnk || !fwet(r, c)) return;
+    const int vr = (r * 17 + c * 3) % m_fnv;
+    const int fx = wx - (c - r) * U_DX + m_fox, fy = wy - (c + r) * U_DY + m_foy;
+    if (fx < 0 || fy < 0 || fx >= m_fcw || fy >= m_fch) return;
+    const uint8_t *p = &m_fc[(((size_t)(k - 1) * m_fnv + vr) * m_fch + fy) * m_fcw * 4 + (size_t)fx * 4];
+    const int a = p[3];
+    if (!a) return;
+    if (a >= 255) {
+        o[0] = p[0];
+        o[1] = p[1];
+        o[2] = p[2];
+        return;
+    }
+    const int ia = 255 - a;
+    o[0] = (uint8_t)((o[0] * ia + p[0] * a + 127) / 255);
+    o[1] = (uint8_t)((o[1] * ia + p[1] * a + 127) / 255);
+    o[2] = (uint8_t)((o[2] * ia + p[2] * a + 127) / 255);
+}
+
+bool Mk8Tw::fwet (int r, int c) const {
+    static const int DR[8] = {-1, -1, -1, 0, 0, 1, 1, 1}, DC[8] = {-1, 0, 1, -1, 1, -1, 0, 1};
+    for (int k = 0; k < 8; k++) {
+        const int rr = r + DR[k], cc = c + DC[k];
+        if (rr < 0 || cc < 0 || rr >= m_h || cc >= m_w) return true;
+        if (ter_any_water(m_ti[(size_t)rr * m_w + cc])) return true;
+    }
+    return false;
+}
+
+void Mk8Tw::twho (int wx, int wy, int &r, int &c) const {
+    const int a = fdiv(wx + U_DX, U_DX), b = fdiv(wy + U_DY, U_DY);
+    int br = 0, bc = 0, bd = 0x7fffffff;
+    for (int v = b - 2; v <= b + 2; v++)
+        for (int u = a - 2; u <= a + 2; u++) {
+            if ((u + v) & 1) continue;
+            const int rr = (v - u) / 2, cc = (v + u) / 2;
+            const int dx = wx - (cc - rr) * U_DX, dy = wy - (cc + rr) * U_DY;
+            const int d = std::abs(dx) * U_DY + std::abs(dy) * U_DX;
+            if (d < bd) {
+                bd = d;
+                br = rr;
+                bc = cc;
+            }
+        }
+    r = br;
+    c = bc;
+}
+
+bool Mk8Tw::tilef (uint8_t *fr, int fw, int fh, int x, int y, int r, int c, int md) const {
+    const int u = c - r, v = c + r, wx = u * U_DX - U_DX, wy = v * U_DY - U_DY, fx = wx - x, fy = wy - y;
+    if (fx >= fw || fy >= fh || fx + T_W <= 0 || fy + T_H <= 0) return false;
+    const size_t p = (size_t)(r + 1) * m_pw + c + 1;
+    const size_t jn[4] = {p - 1, p + m_pw - 1, p, p + m_pw};
+    static const int DR[4] = {0, -1, 0, -1}, DC[4] = {0, 0, 1, 1};
+    const uint8_t *tp = m_tp.data();
+    const Px *pg[4];
+    int pr[4][4], pc[4][4], td[4][4];
+    bool bl = false;
+    for (int k = 0; k < 4; k++) {
+        const size_t j = jn[k];
+        const int g = m_jt[j], jr = (int)(j / m_pw), jc = (int)(j % m_pw);
+        pg[k] = g ? m_pg[g - 1].data() : nullptr;
+        bl = bl || g;
+        for (int q = 0; q < 4; q++) {
+            pr[k][q] = jr + DR[q];
+            pc[k][q] = jc + DC[q];
+            td[k][q] = tp[j + (q == 1 ? -m_pw : q == 2 ? 1 : q == 3 ? -m_pw + 1 : 0)];
+        }
+    }
+    const int ter0 = m_ti[(size_t)r * m_w + c];
+    for (int ty = 0; ty < T_H; ty++) {
+        const int py = fy + ty;
+        if (py < 0 || py >= fh) continue;
+        uint8_t *row = fr + (size_t)py * fw * 4;
+        for (int si = m_so[ty]; si < m_so[ty + 1]; si++) {
+            const Sg &sg = m_sg[si];
+            const int xa = std::max((int)sg.m_x, -fx), xb = std::min(sg.m_x + sg.m_n, fw - fx);
+            if (xa >= xb) continue;
+            uint8_t *o = row + (size_t)(fx + xa) * 4;
+            const Px *e = pg[sg.m_q];
+            if (!e) {
+                for (int tx = xa; tx < xb; tx++, o += 4) {
+                    uint8_t a[3];
+                    fcol(r + 1, c + 1, wx + tx, wy + ty, ter0, a);
+                    o[0] = a[0];
+                    o[1] = a[1];
+                    o[2] = a[2];
+                    if (m_fnb) fovr(r, c, wx + tx, wy + ty, o);
+                }
+                continue;
+            }
+            e += sg.m_i + xa - sg.m_x;
+            if (md) {
+                for (int tx = xa; tx < xb; tx++, o += 4, e++) {
+                    const uint8_t *a = G_LC[e->m_o], *q = G_LC[e->m_p];
+                    const int w = e->m_w, wo = 100 - w, g = e->m_w < 100 ? 255 * (w - 30) / 70 : -1;
+                    for (int i = 0; i < 3; i++)
+                        o[i] = (uint8_t)(md == 1 ? (a[i] * w + q[i] * wo) / 100 : g >= 0 ? std::max(0, g) : a[i] / 3);
+                }
+                continue;
+            }
+            for (int tx = xa; tx < xb; tx++, o += 4, e++) {
+                uint8_t a[3], b[3];
+                const int qo = e->m_o, qp = e->m_p;
+                if (qo == L_SD) fcol(0, 0, wx + tx, wy + ty, TER_DESERT, a);
+                else if (ter_any_water(td[sg.m_q][qo]))
+                    fcol(pr[sg.m_q][qo], pc[sg.m_q][qo], wx + tx, wy + ty, td[sg.m_q][qo], a);
+                else fcol(r + 1, c + 1, wx + tx, wy + ty, td[sg.m_q][qo], a);
+                if (e->m_w >= 100) {
+                    o[0] = a[0];
+                    o[1] = a[1];
+                    o[2] = a[2];
+                    if (m_fnb && e->m_w >= m_flm && qo != L_SD && !ter_any_water(td[sg.m_q][qo]))
+                        fovr(r, c, wx + tx, wy + ty, o);
+                    continue;
+                }
+                const int d = e->m_d;
+                const int oy = d >= 0 ? (d + X_SW / 2) / X_SW : -((-d + X_SW / 2) / X_SW), ox = d - oy * X_SW;
+                if (qp == L_SD) fcol(0, 0, wx + tx + ox, wy + ty + oy, TER_DESERT, b);
+                else if (ter_any_water(td[sg.m_q][qp]))
+                    fcol(pr[sg.m_q][qp], pc[sg.m_q][qp], wx + tx + ox, wy + ty + oy, td[sg.m_q][qp], b);
+                else {
+                    int rr = r, cc = c;
+                    twho(wx + tx + ox, wy + ty + oy, rr, cc);
+                    fcol(rr + 1, cc + 1, wx + tx + ox, wy + ty + oy, td[sg.m_q][qp], b);
+                }
+                const int w = e->m_w, wo = 100 - w;
+                o[0] = (uint8_t)((a[0] * w + b[0] * wo) / 100);
+                o[1] = (uint8_t)((a[1] * w + b[1] * wo) / 100);
+                o[2] = (uint8_t)((a[2] * w + b[2] * wo) / 100);
+                if (m_fnb && w >= m_flm && qo != L_SD && !ter_any_water(td[sg.m_q][qo])) fovr(r, c, wx + tx, wy + ty, o);
+            }
+        }
+    }
+    return bl;
+}
+
+void Mk8Tw::pxf (int x, int y, uint8_t *o) const {
+    const int a = 2 * fdiv(x + 2 * y, 2 * U_DX) + 1, d = 2 * fdiv(x - 2 * y, 2 * U_DX) + 1, u = (a + d) / 2, v = (a - d) / 2;
+    const int r = (v - u + 1) / 2, c = (v + u - 1) / 2;
+    int t[4];
+    const Px *pg = nullptr;
+    size_t j = 0;
+    if (r >= 0 && c >= -1 && r <= m_h && c < m_w) {
+        j = (size_t)(r + 1) * m_pw + c + 1;
+        t[0] = m_tp[j];
+        t[1] = m_tp[j - m_pw];
+        t[2] = m_tp[j + 1];
+        t[3] = m_tp[j - m_pw + 1];
+        if (m_jt[j]) pg = m_pg[m_jt[j] - 1].data();
+    } else
+        pg = jun(u, v, t);
+    uint8_t col[3];
+    auto take = [&](int q, int wx, int wy, uint8_t *dst) {
+        if (q == L_SD) fcol(0, 0, wx, wy, TER_DESERT, dst);
+        else if (q < 4 && ter_any_water(t[q])) {
+            if (j) {
+                static const int DR[4] = {0, -1, 0, -1}, DC[4] = {0, 0, 1, 1};
+                fcol((int)(j / m_pw) + DR[q], (int)(j % m_pw) + DC[q], wx, wy, t[q], dst);
+            } else {
+                const int uu[4] = {u - 1, u, u, u + 1}, vv[4] = {v, v - 1, v + 1, v};
+                const int rr = (vv[q] - uu[q]) / 2, cc = (vv[q] + uu[q]) / 2;
+                fcol(rr + 1, cc + 1, wx, wy, t[q], dst);
+            }
+        } else {
+            int rr = 0, cc = 0;
+            twho(wx, wy, rr, cc);
+            fcol(rr + 1, cc + 1, wx, wy, q < 4 ? t[q] : TER_DESERT, dst);
+        }
+    };
+    if (!pg) {
+        take(0, x, y, col);
+        memcpy(o, col, 3);
+        if (m_fnb) {
+            int rr = 0, cc = 0;
+            twho(x, y, rr, cc);
+            fovr(rr, cc, x, y, o);
+        }
+        return;
+    }
+    const int jy = std::max(0, std::min(T_H - 1, y - v * U_DY + U_DY));
+    const int jx = std::max((int)m_rn[jy * 2], std::min(m_rn[jy * 2 + 1] - 1, x - u * U_DX + U_DX));
+    const Px &e = pg[m_ro[jy] + jx - m_rn[jy * 2]];
+    take(e.m_o, x, y, col);
+    if (e.m_w >= 100) {
+        memcpy(o, col, 3);
+        if (m_fnb && e.m_w >= m_flm && e.m_o != L_SD && !ter_any_water(t[e.m_o])) {
+            int rr = 0, cc = 0;
+            twho(x, y, rr, cc);
+            fovr(rr, cc, x, y, o);
+        }
+        return;
+    }
+    uint8_t oth[3];
+    const int dd = e.m_d;
+    const int oy = dd >= 0 ? (dd + X_SW / 2) / X_SW : -((-dd + X_SW / 2) / X_SW), ox = dd - oy * X_SW;
+    take(e.m_p, x + ox, y + oy, oth);
+    const int w = e.m_w, wo = 100 - w;
+    o[0] = (uint8_t)((col[0] * w + oth[0] * wo) / 100);
+    o[1] = (uint8_t)((col[1] * w + oth[1] * wo) / 100);
+    o[2] = (uint8_t)((col[2] * w + oth[2] * wo) / 100);
+    if (m_fnb && w >= m_flm && e.m_o != L_SD && !ter_any_water(t[e.m_o])) {
+        int rr = 0, cc = 0;
+        twho(x, y, rr, cc);
+        fovr(rr, cc, x, y, o);
+    }
+}
+
+int Mk8Tw::drawf (uint8_t *fr, int fw, int fh, int x, int y, int md) {
+    std::fill((uint32_t *)fr, (uint32_t *)fr + (size_t)fw * fh, G_BG);
+    m_nt = 0;
+    m_nk = 0;
+    const int u0 = fdiv(x - T_W, U_DX), u1 = fdiv(x + fw + T_W, U_DX);
+    for (int v = fdiv(y - T_H, U_DY); v <= fdiv(y + fh + T_H, U_DY); v++)
+        for (int u = u0 + ((u0 + v) & 1); u <= u1; u += 2) {
+            const int r = (v - u) / 2, c = (v + u) / 2;
+            if (r < 0 || c < 0 || r >= m_h || c >= m_w) continue;
+            m_nk += tilef(fr, fw, fh, x, y, r, c, md);
             m_nt++;
         }
     return m_nt;

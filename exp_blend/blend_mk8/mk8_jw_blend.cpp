@@ -134,10 +134,18 @@ bool Mk8Jw::ld_map (const std::string &terr, const std::string &clim) {
     int cw = 0, ch = 0;
     std::vector<uint8_t> rgb;
     if (!rd_ppm(clim, cw, ch, rgb) || cw != m_w || ch != m_h) return fail("climate " + clim);
+    std::vector<uint8_t> cl((size_t)m_w * m_h);
+    for (size_t i = 0; i < cl.size(); i++) cl[i] = climate_from_rgb(rgb[i * 3], rgb[i * 3 + 1], rgb[i * 3 + 2], nullptr);
+    return ld_map(m_w, m_h, td.data(), cl.data());
+}
+
+bool Mk8Jw::ld_map (int w, int h, const uint8_t *terr, const uint8_t *clim) {
+    if (w < 1 || h < 1 || !terr || !clim) return fail("map");
+    m_w = w;
+    m_h = h;
     const size_t n = (size_t)m_w * m_h;
     m_ti.assign(n, 0);
-    for (size_t i = 0; i < n; i++)
-        m_ti[i] = (uint8_t)ter_of(td.data()[i], climate_from_rgb(rgb[i * 3], rgb[i * 3 + 1], rgb[i * 3 + 2], nullptr));
+    for (size_t i = 0; i < n; i++) m_ti[i] = (uint8_t)ter_of(terr[i], clim[i]);
     m_x0 = -m_h * U_DX;
     m_x1 = m_w * U_DX;
     m_y0 = -U_DY;

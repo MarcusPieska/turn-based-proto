@@ -58,6 +58,7 @@ public:
     bool ld_tex (const std::string &root);
     bool bake (const std::string &bld);
     bool ld_map (const std::string &terr, const std::string &clim);
+    bool ld_map (int w, int h, const uint8_t *terr, const uint8_t *clim);
     int draw (uint8_t *fr, int fw, int fh, int x, int y, int md = 0);
     void put (uint8_t *fr, int fw, int fh, int x, int y, int bx, int by, const int *t, const Px *pg, int md) const;
     void home (int &x, int &y) const;
