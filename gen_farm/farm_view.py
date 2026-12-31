@@ -36,6 +36,7 @@ LAY_EXT = ".farmlay"
 FLD_EXT = ".farmfld"
 CMB_EXT = ".farmcmb"
 BRD_EXT = ".farmbrd"
+SHT_EXT = ".farmsht"
 MODE_TXT = ("Random pick", "Random sort")
 SHEET_N = 8
 TEX_ROOT = "/home/w/Projects/img-content"
@@ -69,6 +70,9 @@ BUSH_PCT = 100
 SM_BRUSH = 1
 ROW_PER = 6
 ROW_SHD = 20
+ROW_RPER = 3
+ROW_RSHD = 10
+TILL_TXT = ("off", "hor", "ver")
 BUSH_C1 = (33, 74, 27)
 BUSH_C2 = (39, 128, 27)
 FARM_RGB = (
@@ -89,6 +93,9 @@ def fld_dir ():
 
 def cmb_dir ():
     return os.path.join(here(), "cmbs")
+
+def sht_dir ():
+    return os.path.join(here(), "shts")
 
 def farm_dir ():
     return os.path.join(TEX_ROOT, "farm")
@@ -126,6 +133,9 @@ def fld_path (name):
 def cmb_path (name):
     return os.path.join(cmb_dir(), name + CMB_EXT)
 
+def sht_path (name):
+    return os.path.join(sht_dir(), name + SHT_EXT)
+
 def brd_dir ():
     return os.path.join(here(), "brds")
 
@@ -148,9 +158,16 @@ def list_cmbs ():
     os.makedirs(cmb_dir(), exist_ok=True)
     return [fn[:-len(CMB_EXT)] for fn in sorted(os.listdir(cmb_dir())) if fn.endswith(CMB_EXT)]
 
+def list_shts ():
+    os.makedirs(sht_dir(), exist_ok=True)
+    return [fn[:-len(SHT_EXT)] for fn in sorted(os.listdir(sht_dir())) if fn.endswith(SHT_EXT)]
+
 def list_brds ():
     os.makedirs(brd_dir(), exist_ok=True)
     return [fn[:-len(BRD_EXT)] for fn in sorted(os.listdir(brd_dir())) if fn.endswith(BRD_EXT)]
+
+def row_sht (name):
+    return bool(name) and (name.endswith("-r") or name.endswith("_r"))
 
 def list_sheets ():
     root = farm_dir()
@@ -170,7 +187,7 @@ def list_hshts (sheet):
     for fn in sorted(os.listdir(root)):
         if fn.startswith("hedge_") and fn.endswith(".png"):
             name = fn[6:-4]
-            if name.endswith("_fl") or name.endswith("_fr"):
+            if name.endswith("_fl") or name.endswith("_fr") or name.endswith("_one"):
                 continue
             out.append(name)
     return out
@@ -204,6 +221,8 @@ def save_name (raw):
         name = name[:-len(CMB_EXT)]
     if name.endswith(BRD_EXT):
         name = name[:-len(BRD_EXT)]
+    if name.endswith(SHT_EXT):
+        name = name[:-len(SHT_EXT)]
     return "" if name in ("", ".", "..") else name
 
 def list_tex ():
@@ -669,6 +688,73 @@ def combo_rgba (ov, farms, assigns, cache, lift, aa=0, smooth=0, brush=1, rows=0
 def paint_combo (ov, farms, assigns, cache, lift, aa=0, smooth=0, brush=1, rows=0, rper=ROW_PER, rshd=ROW_SHD):
     return rgba_show(combo_rgba(ov, farms, assigns, cache, lift, aa, smooth, brush, rows, rper, rshd))
 
+def one_lay ():
+    ov = np.zeros((N_SUB, N_SUB), np.int16)
+    farms = [{"si": 0, "sj": 0, "w": N_SUB, "h": N_SUB, "col": 0}]
+    return ov, farms
+
+def row_till (img, ov, period, shade, ox, oy, till):
+    period = max(1, int(period))
+    shade = max(0, min(100, int(shade)))
+    if shade <= 0 or int(till) <= 0:
+        return
+    step = math.hypot(HW / float(N_SUB), HH / float(N_SUB))
+    boxes = {}
+    for k in set(int(v) for v in ov.flatten()):
+        boxes[k] = slot_box(ov, k)
+    fade = shade / 100.0
+    mag = np.array(MAG)
+    for y in range(TILE_H):
+        for x in range(TILE_W):
+            if not in_diam(x - HW + 0.5, y - HH + 0.5, 0.0, 0.0):
+                continue
+            hit = sub_hit(x + 0.5, y + 0.5)
+            if hit is None:
+                continue
+            box = boxes.get(int(ov[hit[0], hit[1]]))
+            if box is None or np.array_equal(img[y + oy, x + ox], mag):
+                continue
+            si0, _si1, sj0, _sj1 = box
+            si, sj = pix_sub(x + 0.5, y + 0.5)
+            dist = ((si - si0) if int(till) == 1 else (sj - sj0)) * step
+            wave = 0.5 + 0.5 * math.sin(2.0 * math.pi * dist / float(period))
+            fac = 1.0 - fade * wave
+            src = img[y + oy, x + ox].astype(np.float32) * fac
+            img[y + oy, x + ox] = np.clip(src, 0, 255).astype(np.uint8)
+
+def one_rgba (ov, name, cache, lift, till, aa=0, smooth=0, brush=1, rper=ROW_PER, rshd=ROW_SHD):
+    prm, gray, mix = cache[name]
+    zl = min(ZL_MAX, max(0, int(prm["zl"]))) if lift else 0
+    img = blank_tile(lift)
+    ox, oy = tile_org(zl, lift)
+    dks = {}
+    for y in range(TILE_H):
+        for x in range(TILE_W):
+            wx, wy = x - HW + 0.5, y - HH + 0.5
+            if not in_diam(wx, wy, 0.0, 0.0):
+                continue
+            hit = sub_hit(x + 0.5, y + 0.5)
+            if hit is None:
+                continue
+            img[y + oy, x + ox] = field_pix(gray, x, y, prm["rgb"], prm["con"], prm["scl"], mix, prm.get("mixp", 0))
+            dks[(y + oy, x + ox)] = prm["dk"]
+    if smooth:
+        smooth_inner(img, ov, brush, ox, oy)
+    row_till(img, ov, rper, rshd, ox, oy, till)
+    if zl > 0:
+        for x in range(TILE_W):
+            ys = np.where(np.any(img[:, x + ox] != np.array(MAG), axis=1))[0]
+            if ys.size == 0:
+                continue
+            yb = int(ys[-1])
+            fade = max(0.0, 1.0 - dks.get((yb, x + ox), 12) / 100.0)
+            src = img[yb, x + ox].astype(np.float32) * fade
+            img[yb + 1:yb + 1 + zl, x + ox] = np.clip(src, 0, 255).astype(np.uint8)
+    rgba = rgb_rgba(img)
+    if aa:
+        aa_edge(rgba, ox, oy, zl)
+    return rgba
+
 def pack_sheet (cells):
     cols = 4
     rows = (len(cells) + cols - 1) // cols
@@ -1032,6 +1118,41 @@ def hedge_rgba (ov, rad, gap, seed, lift=0, pct=100):
     rgba = np.zeros((tile_ch(True), tile_cw(), 4), np.uint8)
     ox, oy = tile_org(lift, True)
     jobs = hedge_jobs(ov, rad, gap, seed, pct)
+    mask = hedge_mask(jobs, rgba.shape[:2], ox, oy)
+    off = mask > 0
+    rgba[off, 3] = mask[off]
+    for y, x, bush, sh in jobs:
+        blit_stamp(rgba, bush, int(round(ox + x - bush.shape[1] * 0.5)), int(round(oy + y - bush.shape[0] * 0.5)))
+    return rgba
+
+def one_hdg_pts (gap, pct=100, seed=0):
+    chains = [[(0, j) for j in range(N_SUB + 1)], [(i, 0) for i in range(N_SUB + 1)]]
+    polys = [[sub_xy(i, j) for i, j in chain] for chain in chains]
+    if int(pct) < 100:
+        polys = []
+        for k, chain in enumerate(chains):
+            polys.extend(hedge_part([chain], pct, int(seed) + k))
+    pts = []
+    for xy in polys:
+        pts.extend(poly_pts(xy, gap))
+    return pts
+
+def one_hdg_jobs (rad, gap, seed, pct=100):
+    old = random.getstate()
+    random.seed(seed)
+    pts = one_hdg_pts(gap, pct, seed)
+    jobs = []
+    for x, y in pts:
+        jobs.append((y, x, bush_img(rad), bush_shadow(rad * 2)))
+    random.setstate(old)
+    jobs.sort(key=lambda t: (t[0], t[1]))
+    return jobs
+
+def one_hdg_rgba (rad, gap, seed, lift=0, pct=100):
+    rad = max(1, int(rad))
+    rgba = np.zeros((tile_ch(True), tile_cw(), 4), np.uint8)
+    ox, oy = tile_org(lift, True)
+    jobs = one_hdg_jobs(rad, gap, seed, pct)
     mask = hedge_mask(jobs, rgba.shape[:2], ox, oy)
     off = mask > 0
     rgba[off, 3] = mask[off]
@@ -1449,7 +1570,6 @@ class FarmView:
         self.m_casg = []
         self.m_cov = None
         self.m_cfrm = []
-        self.m_cmbn = ""
         self.m_fch = {}
         self.m_off = set()
         self.m_fwin = None
@@ -1663,14 +1783,12 @@ class FarmView:
         tk.Checkbutton(bar2, text="Rows", variable=self.m_trw, command=self.on_rows).pack(side=tk.LEFT, padx=8)
         self.m_rpsc = self.add_scale(bar2, "Period", self.m_rper, 3, 16)
         self.m_rshs = self.add_scale(bar2, "Shade", self.m_rshd, 0, 40)
-        tk.Label(bar2, text="Combo").pack(side=tk.LEFT, padx=(12, 2))
-        self.m_cbv = tk.StringVar(value="")
-        self.m_cbd = ttk.Combobox(bar2, textvariable=self.m_cbv, values=list_cmbs(), width=16, state="readonly")
-        self.m_cbd.pack(side=tk.LEFT, padx=2)
-        self.m_cbd.bind("<Button-1>", lambda _e: self.m_cbd.config(values=list_cmbs()))
-        self.m_cbd.bind("<<ComboboxSelected>>", self.on_cmb_load)
-        tk.Button(bar2, text="Save as", width=8, command=self.on_cmb_save).pack(side=tk.LEFT, padx=2)
-        tk.Button(bar2, text="Delete", width=8, command=self.on_cmb_del).pack(side=tk.LEFT, padx=2)
+        tk.Label(bar2, text="Sheet").pack(side=tk.LEFT, padx=(12, 2))
+        self.m_shv = tk.StringVar(value="")
+        self.m_shd = ttk.Combobox(bar2, textvariable=self.m_shv, values=list_sheets(), width=16, state="readonly")
+        self.m_shd.pack(side=tk.LEFT, padx=2)
+        self.m_shd.bind("<Button-1>", lambda _e: self.m_shd.config(values=list_sheets()))
+        self.m_shd.bind("<<ComboboxSelected>>", self.on_sht_load)
         self.m_tlb = tk.Label(bar2, text="", anchor=tk.W)
         self.m_tlb.pack(side=tk.LEFT, padx=10)
         body = tk.Frame(self.m_one)
@@ -2681,63 +2799,141 @@ class FarmView:
         self.m_deck = []
         self.m_di = 0
 
-    def cmb_now (self):
-        return {"lay": self.m_clay, "mode": MODE_TXT[self.m_mode], "asg": list(self.m_casg)}
+    def gen_now (self):
+        return {
+            "off": ",".join(sorted(self.m_off)), "loff": ",".join(sorted(self.m_loff)),
+            "hoff": ",".join(sorted(self.m_hoff)), "mode": MODE_TXT[self.m_mode],
+            "aa": str(int(self.m_taa.get())), "smooth": str(int(self.m_tsm.get())),
+            "brush": str(int(self.m_tbr.get())), "rows": str(int(self.m_trw.get())),
+            "rper": str(int(self.m_rper.get())), "rshd": str(int(self.m_rshd.get()))}
 
-    def on_cmb_save (self):
-        if not self.m_clay or not self.m_casg:
-            return
-        name = save_name(simpledialog.askstring(
-            "Save as", "Combo name", initialvalue=self.m_cmbn or "combo1", parent=self.m_root))
-        if not name:
-            return
-        write_cmb(cmb_path(name), self.cmb_now())
-        self.m_cmbn = name
-        self.m_cbv.set(name)
-        self.m_cbd.config(values=list_cmbs())
+    def write_gen (self, root, name=""):
+        d = self.gen_now()
+        keys = ["off", "loff", "hoff", "mode", "aa", "smooth", "brush", "rows", "rper", "rshd"]
+        if row_sht(name):
+            d["rows"] = "1"
+            d["period"] = str(ROW_RPER)
+            d["shade"] = str(ROW_RSHD)
+            d["rper"] = d["period"]
+            d["rshd"] = d["shade"]
+            keys.extend(["period", "shade"])
+        os.makedirs(sht_dir(), exist_ok=True)
+        with open(sht_path(name), "w", encoding="utf-8") as f:
+            for k in keys:
+                f.write("%s==%s\n" % (k, d[k]))
 
-    def on_cmb_load (self, _e=None):
-        name = save_name(self.m_cbv.get())
-        path = cmb_path(name)
-        if not name or not os.path.isfile(path):
-            return
-        d = read_cfg(path)
-        lay = d.get("lay", "")
-        if lay not in list_lays():
-            return
-        n = int(d.get("n", "0"))
-        assigns = [d.get(str(i), "") for i in range(n)]
-        if not assigns or self.combo_cache(assigns) is None:
-            return
-        ov, farms, _ncol = read_lay(lay_path(lay))
-        self.m_clay = lay
-        self.m_casg = assigns
-        self.m_cov = ov
-        self.m_cfrm = farms
-        self.m_cmbn = name
+    def gen_from_sheet (self, name):
+        root = sheet_root(name)
+        path = sht_path(name)
+        if not os.path.isfile(path):
+            path = os.path.join(root, "gen.cfg")
+        if os.path.isfile(path):
+            d = read_cfg(path)
+            if row_sht(name):
+                d["rows"] = d.get("rows", "1")
+                d["period"] = d.get("period", str(ROW_RPER))
+                d["shade"] = d.get("shade", str(ROW_RSHD))
+            return d
+        flds, lays = set(), set()
+        cfgp = os.path.join(root, "sheets.cfg")
+        if os.path.isfile(cfgp):
+            d = read_cfg(cfgp)
+            n = int(d.get("sheet", "0"))
+            for i in range(n):
+                raw = d.get(str(i), "")
+                if ":" not in raw:
+                    continue
+                lay, rest = raw.split(":", 1)
+                if lay:
+                    lays.add(lay)
+                flds.update(x for x in rest.split(",") if x)
+        onep = os.path.join(root, "farm_one.cfg")
+        if os.path.isfile(onep):
+            d = read_cfg(onep)
+            n = int(d.get("sheet", "0"))
+            for i in range(n):
+                raw = d.get(str(i), "")
+                fld = raw.split(":", 1)[0]
+                if fld:
+                    flds.add(fld)
+        hdgs = set(list_hshts(name))
+        d = {
+            "off": ",".join(n for n in list_flds() if n not in flds),
+            "loff": ",".join(n for n in list_lays() if n not in lays),
+            "hoff": ",".join(n for n in list_cfgs() if n not in hdgs)}
+        if row_sht(name):
+            d["rows"] = "1"
+            d["period"] = str(ROW_RPER)
+            d["shade"] = str(ROW_RSHD)
+            scfg = os.path.join(root, "sheets.cfg")
+            if os.path.isfile(scfg):
+                sd = read_cfg(scfg)
+                if "period" in sd:
+                    d["period"] = sd["period"]
+                if "shade" in sd:
+                    d["shade"] = sd["shade"]
+        return d
+
+    def apply_gen (self, d):
+        if "off" in d:
+            self.m_off = set(x for x in d["off"].split(",") if x)
+        if "loff" in d:
+            self.m_loff = set(x for x in d["loff"].split(",") if x)
+        if "hoff" in d:
+            self.m_hoff = set(x for x in d["hoff"].split(",") if x)
         if d.get("mode") in MODE_TXT:
             self.m_mode = MODE_TXT.index(d["mode"])
             self.m_mdb.config(text=MODE_TXT[self.m_mode])
-        self.draw_tile()
+        if "aa" in d:
+            self.m_taa.set(1 if int(d["aa"]) else 0)
+        if "smooth" in d:
+            self.m_tsm.set(1 if int(d["smooth"]) else 0)
+        if "brush" in d:
+            self.m_tbr.set(max(1, min(4, int(d["brush"]))))
+        if "rows" in d:
+            self.m_trw.set(1 if int(d["rows"]) else 0)
+        if "period" in d:
+            self.m_rper.set(max(3, min(16, int(d["period"]))))
+        elif "rper" in d:
+            self.m_rper.set(max(3, min(16, int(d["rper"]))))
+        if "shade" in d:
+            self.m_rshd.set(max(0, min(40, int(d["shade"]))))
+        elif "rshd" in d:
+            self.m_rshd.set(max(0, min(40, int(d["rshd"]))))
+        self.m_deck = []
+        self.m_di = 0
+        self.save_off()
+        self.reload_flds()
+        self.reload_lays()
+        self.reload_hdgs()
+        self.on_rows()
 
-    def on_cmb_del (self):
-        name = save_name(self.m_cbv.get() or self.m_cmbn)
-        path = cmb_path(name)
-        if not name or not os.path.isfile(path):
+    def on_sht_load (self, _e=None):
+        name = save_name(self.m_shv.get())
+        if not name or name not in list_sheets():
             return
-        if not messagebox.askyesno("Delete", "Delete combo %s?" % name, parent=self.m_root):
-            return
-        os.remove(path)
-        if self.m_cmbn == name:
-            self.m_cmbn = ""
-        self.m_cbv.set("")
-        self.m_cbd.config(values=list_cmbs())
+        self.apply_gen(self.gen_from_sheet(name))
+        got = read_sheet(name)
+        if got is not None:
+            _cells, recs, _cw, _ch = got
+            if recs and recs[0][0] in list_lays() and recs[0][1] and self.combo_cache(recs[0][1]) is not None:
+                ov, farms, _ncol = read_lay(lay_path(recs[0][0]))
+                self.m_clay = recs[0][0]
+                self.m_casg = list(recs[0][1])
+                self.m_cov = ov
+                self.m_cfrm = farms
+        self.m_shtn = name
+        self.draw_tile()
+        self.m_tlb.config(text="Loaded %s" % name)
 
     def on_sheet (self):
         name = save_name(simpledialog.askstring("Sheet", "Sheet name", initialvalue="farm1", parent=self.m_root))
         if not name:
             return
         win, txt = self.prog_open("Sheet")
+        fx = list(self.tile_fx())
+        if row_sht(name):
+            fx[3], fx[4], fx[5] = 1, ROW_RPER, ROW_RSHD
         cells, recs, ovs, zls = [], [], [], []
         for i in range(SHEET_N):
             self.prog_add(win, txt, "Farm %d/%d" % (i + 1, SHEET_N))
@@ -2746,7 +2942,7 @@ class FarmView:
                 messagebox.showerror("Sheet", "Need a layout and a field", parent=self.m_root)
                 return
             cache = self.combo_cache(self.m_casg)
-            cells.append(combo_rgba(self.m_cov, self.m_cfrm, self.m_casg, cache, True, *self.tile_fx()))
+            cells.append(combo_rgba(self.m_cov, self.m_cfrm, self.m_casg, cache, True, *fx))
             recs.append((self.m_clay, list(self.m_casg)))
             ovs.append(self.m_cov.copy())
             zls.append(min(ZL_MAX, max(cache[n][0]["zl"] for n in self.m_casg)))
@@ -2758,12 +2954,19 @@ class FarmView:
         ch, cw = cells[0].shape[0], cells[0].shape[1]
         with open(os.path.join(root, "sheets.cfg"), "w", encoding="utf-8") as f:
             f.write("sheet==%d\ncell_w==%d\ncell_h==%d\nmargin==%d\n" % (SHEET_N, cw, ch, TILE_M))
+            if row_sht(name):
+                f.write("period==%d\nshade==%d\n" % (ROW_RPER, ROW_RSHD))
             for i, (lay, asg) in enumerate(recs):
                 f.write("%d==%s:%s\n" % (i, lay, ",".join(asg)))
         self.prog_add(win, txt, "Wrote farm.png")
         for cfg in self.live_hdgs():
             if not self.write_hdg(win, txt, name, root, cfg, recs, ovs, zls, cw, ch):
                 return
+        if not self.write_one(win, txt, name, root):
+            return
+        self.write_gen(root, name)
+        self.m_shd.config(values=list_sheets())
+        self.m_shv.set(name)
         self.draw_tile()
         self.m_tlb.config(text="Wrote %s" % root)
         self.prog_add(win, txt, "Done")
@@ -2800,6 +3003,68 @@ class FarmView:
         Image.fromarray(front_rgba(0, rad, gap, seed, 0, True), "RGBA").save(os.path.join(root, "hedge_%s_fl.png" % cfg))
         Image.fromarray(front_rgba(1, rad, gap, seed + 1, 0, True), "RGBA").save(os.path.join(root, "hedge_%s_fr.png" % cfg))
         self.prog_add(win, txt, "Wrote hedge_%s_fl.png and hedge_%s_fr.png" % (cfg, cfg))
+        return True
+
+    def write_one (self, win, txt, name, root):
+        flds = self.live_flds()
+        hdgs = self.live_hdgs()
+        if not flds:
+            self.prog_add(win, txt, "Need a field")
+            messagebox.showerror("Sheet", "Need a field", parent=self.m_root)
+            return False
+        ov, _farms = one_lay()
+        aa, smooth, brush, _rows, rper, rshd = self.tile_fx()
+        if row_sht(name):
+            rper, rshd = ROW_RPER, ROW_RSHD
+        cells, recs, zls = [], [], []
+        n = len(flds) * len(TILL_TXT)
+        ix = 0
+        for fld in flds:
+            cache = self.combo_cache([fld])
+            if cache is None:
+                self.prog_add(win, txt, "Missing field")
+                messagebox.showerror("Sheet", "Missing field", parent=self.m_root)
+                return False
+            zl = min(ZL_MAX, max(0, int(cache[fld][0]["zl"])))
+            for till, lab in enumerate(TILL_TXT):
+                ix += 1
+                self.prog_add(win, txt, "One %d/%d  %s  %s" % (ix, n, fld, lab))
+                cells.append(one_rgba(ov, fld, cache, True, till, aa, smooth, brush, rper, rshd))
+                recs.append((fld, lab))
+                zls.append(zl)
+        sheet = pack_sheet(cells)
+        Image.fromarray(sheet, "RGBA").save(os.path.join(root, "farm_one.png"))
+        ch, cw = cells[0].shape[0], cells[0].shape[1]
+        with open(os.path.join(root, "farm_one.cfg"), "w", encoding="utf-8") as f:
+            f.write("sheet==%d\ncell_w==%d\ncell_h==%d\nmargin==%d\n" % (len(cells), cw, ch, TILE_M))
+            if row_sht(name):
+                f.write("period==%d\nshade==%d\n" % (ROW_RPER, ROW_RSHD))
+            for i, (fld, lab) in enumerate(recs):
+                f.write("%d==%s:%s\n" % (i, fld, lab))
+        self.prog_add(win, txt, "Wrote farm_one.png")
+        for cfg in hdgs:
+            d = read_cfg(cfg_path(cfg))
+            rad = max(1, min(16, int(d.get("hrad", BUSH_R))))
+            gap = max(1, min(24, int(d.get("hgap", BUSH_GAP))))
+            pct = max(0, min(100, int(d.get("hpct", BUSH_PCT))))
+            self.prog_add(win, txt, "One hedge %s  r%d  g%d  %d%%" % (cfg, rad, gap, pct))
+            hcells = []
+            for i, (fld, lab) in enumerate(recs):
+                seed = hedge_seed(name, cfg, i, "one", rad, gap, pct)
+                img = one_hdg_rgba(rad, gap, seed, zls[i], pct)
+                if img.shape[0] != ch or img.shape[1] != cw:
+                    self.prog_add(win, txt, "Size mismatch")
+                    messagebox.showerror("Sheet", "Hedge cell size does not match the farm sheet", parent=self.m_root)
+                    return False
+                hcells.append(img)
+            him = pack_sheet(hcells)
+            Image.fromarray(him, "RGBA").save(os.path.join(root, "hedge_%s_one.png" % cfg))
+            with open(os.path.join(root, "hedge_%s_one.cfg" % cfg), "w", encoding="utf-8") as f:
+                f.write("sheet==%d\ncell_w==%d\ncell_h==%d\nmargin==%d\n" % (len(recs), cw, ch, TILE_M))
+                f.write("cfg==%s\nhrad==%d\nhgap==%d\nhpct==%d\n" % (cfg, rad, gap, pct))
+                for i, (fld, lab) in enumerate(recs):
+                    f.write("%d==%s:%s\n" % (i, fld, lab))
+            self.prog_add(win, txt, "Wrote hedge_%s_one.png" % cfg)
         return True
 
     def prog_open (self, title):

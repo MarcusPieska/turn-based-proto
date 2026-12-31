@@ -1,0 +1,10 @@
+off==field1,field2-gl3-10,field2-gl3-20,field2-gl3-30,field2-gl3-40,field2-gl3-50,field2-gl3-60,field2-gl3-70,field2-gl3-80,field3-p2-50,field3-p2-60,field3-p2-70,field3-p2-80
+loff==layout-3way-1,layout-3way-2,layout-3way-3,layout-3way-4,layout-3way-5,layout02
+hoff==hedges1-bush-dense,hedges1-bush-sparse
+mode==Random pick
+aa==1
+smooth==1
+brush==1
+rows==0
+rper==6
+rshd==20
